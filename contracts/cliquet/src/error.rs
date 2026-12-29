@@ -28,8 +28,12 @@ pub enum Error {
     ProtectedFunction = 22,
     /// The fleet already has the maximum number of guards.
     TooManyGuards = 23,
-    /// The witness does not run the fleet's code.
+    /// The contract given does not run the fleet's code.
     NotInFleet = 24,
+
+    // Adopting a live contract
+    /// The contract runs other code than the fleet did when it opened.
+    DifferentCode = 30,
 
     // Building the patch
     MalformedCode = 40,
@@ -44,6 +48,21 @@ pub enum Error {
     BadCap = 46,
     /// The contract never uses storage, so a cap has nowhere to count.
     NoStorage = 47,
+
+    // Governance
+    NotSigner = 60,
+    UnknownProposal = 61,
+    AlreadyApproved = 62,
+    NotEnoughApprovals = 63,
+    /// The delay is not over.
+    TooEarly = 64,
+    /// Approved more than 14 days ago and never executed.
+    Expired = 65,
+    /// The fleet's code changed after the proposal was made.
+    CodeChangedSince = 66,
+    UnknownGuard = 67,
+    /// A signer cannot stop the vote that removes them.
+    CannotBlockOwnRemoval = 68,
 }
 
 impl From<PatchError> for Error {

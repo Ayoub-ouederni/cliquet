@@ -1,6 +1,6 @@
 //! Opening, loading and saving fleets.
 
-use soroban_sdk::{contracttype, Address, Bytes, BytesN, Env, IntoVal, String, Vec};
+use soroban_sdk::{contracttype, Address, Bytes, BytesN, Env, Executable, IntoVal, String, Vec};
 
 use crate::{code, events, Config, Error, Fleet};
 
@@ -42,7 +42,7 @@ pub fn open(
     }
 
     env.executable_refs().set(&tag, &hash);
-    let fleet = Fleet { config, guards: Vec::new(env), next_guard: 0 };
+    let fleet = Fleet { config, guards: Vec::new(env), next_guard: 0, next_proposal: 0 };
     save(env, &tag, &fleet);
     keep_alive(env, &tag, &fleet, None);
     events::Opened { tag: tag.clone(), code: hash, config: fleet.config }.publish(env);
@@ -99,6 +99,15 @@ pub fn save(env: &Env, tag: &String, fleet: &Fleet) {
 
 pub fn live_code(env: &Env, tag: &String) -> Result<BytesN<32>, Error> {
     env.executable_refs().get(tag).ok_or(Error::UnknownFleet)
+}
+
+/// Checks that `witness`, if given, really runs the fleet's code.
+pub fn check_witness(env: &Env, tag: &String, witness: Option<&Address>) -> Result<(), Error> {
+    let live = Executable::Wasm(live_code(env, tag)?);
+    match witness {
+        Some(member) if member.executable() != Some(live) => Err(Error::NotInFleet),
+        _ => Ok(()),
+    }
 }
 
 /// Extends the fleet's record and reference, this contract, and, through

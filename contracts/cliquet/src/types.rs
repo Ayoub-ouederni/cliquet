@@ -62,4 +62,28 @@ pub struct Fleet {
     /// Number of the next guard. Never reused, so that every cap starts from a
     /// fresh counter.
     pub next_guard: u32,
+    pub next_proposal: u32,
+}
+
+/// What only the signers can do, together and after the delay.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Remove the guard with this number, and every guard added after it.
+    Lift(u32),
+    /// Move the fleet to other code, such as a real fix. Drops every guard.
+    Replace(BytesN<32>),
+    /// Change guardians, signers, delay or protected functions.
+    Configure(Config),
+}
+
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proposal {
+    pub action: Action,
+    /// The fleet's code when this was proposed.
+    pub code: BytesN<32>,
+    pub approvals: Vec<Address>,
+    /// When it can be executed. Unknown until enough signers approve.
+    pub ready_at: Option<u64>,
 }

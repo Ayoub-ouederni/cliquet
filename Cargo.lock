@@ -316,6 +316,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cliquet-adapter"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "cliquet-patch"
 version = "0.1.0"
 dependencies = [

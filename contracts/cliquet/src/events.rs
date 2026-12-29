@@ -1,6 +1,6 @@
-use soroban_sdk::{contractevent, BytesN, String};
+use soroban_sdk::{contractevent, Address, BytesN, String};
 
-use crate::{Config, Guard};
+use crate::{Action, Config, Guard, Proposal};
 
 #[contractevent]
 pub struct Opened {
@@ -17,4 +17,44 @@ pub struct Patched {
     #[topic]
     pub tag: String,
     pub guard: Guard,
+}
+
+#[contractevent]
+pub struct Adopted {
+    #[topic]
+    pub tag: String,
+    pub member: Address,
+}
+
+#[contractevent]
+pub struct Proposed {
+    #[topic]
+    pub tag: String,
+    pub id: u32,
+    pub proposal: Proposal,
+}
+
+#[contractevent]
+pub struct Approved {
+    #[topic]
+    pub tag: String,
+    pub id: u32,
+    pub signer: Address,
+    pub ready_at: Option<u64>,
+}
+
+#[contractevent]
+pub struct Executed {
+    #[topic]
+    pub tag: String,
+    pub id: u32,
+    pub action: Action,
+}
+
+#[contractevent]
+pub struct Cancelled {
+    #[topic]
+    pub tag: String,
+    pub id: u32,
+    pub signer: Address,
 }

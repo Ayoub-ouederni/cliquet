@@ -3,5 +3,8 @@
 # Everything else in this repository runs on the committed artifacts.
 set -e
 cd "$(dirname "$0")/.."
-stellar contract build --locked --out-dir artifacts "$@"
-(cd artifacts && shasum -a 256 -- *.wasm > SHA256SUMS && cat SHA256SUMS)
+# The adapter comes first: the Cliquet contract carries a copy of it.
+for package in cliquet-adapter cliquet demo-vault; do
+    stellar contract build --locked --package "$package" --out-dir artifacts
+done
+(cd artifacts && shasum -a 256 -- *.wasm | tee SHA256SUMS)

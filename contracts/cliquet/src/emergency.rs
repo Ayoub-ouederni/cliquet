@@ -1,6 +1,6 @@
 //! The guardian's only power.
 
-use soroban_sdk::{Address, Bytes, BytesN, Env, Executable, IntoVal, String, Vec};
+use soroban_sdk::{Address, Bytes, BytesN, Env, IntoVal, String, Vec};
 
 use crate::{code, events, fleet, Config, Door, Error, Guard, Rule};
 
@@ -40,11 +40,7 @@ pub fn emergency(
     let patched = code::patched(env, &code, &doors, &rule, number)?;
     let after = env.deployer().upload_contract_wasm(patched);
     env.executable_refs().set(&tag, &after);
-    if let Some(member) = &witness {
-        if member.executable() != Some(Executable::Wasm(after.clone())) {
-            return Err(Error::NotInFleet);
-        }
-    }
+    fleet::check_witness(env, &tag, witness.as_ref())?;
 
     let guard = Guard {
         number,

@@ -4,53 +4,17 @@
  * says whether it can adopt Cliquet, and builds the patch in this tab. It
  * sends nothing.
  */
-import { contract, StrKey } from "@stellar/stellar-sdk";
+import { StrKey } from "@stellar/stellar-sdk";
 import { cap, CLOSE, hex, sha256 } from "../../client/cliquet.js";
 import { CannotPatch } from "../../client/engine.js";
+import { amountOf, functions, REASONS, signature, upgradeOf } from "../../client/inspect.js";
 import { Network, TESTNET } from "../../client/network.js";
 import REAL from "../../tests/real/contracts.json" with { type: "json" };
 import { $, count, fill, h, link, short } from "./dom.js";
 import { download } from "./story.js";
 import { xray } from "./xray.js";
 
-/** @typedef {{ name: string, inputs: { name: string, type: string }[] }} Fn */
-
-/** What the engine may answer, in words. @type {Record<string, string>} */
-const REASONS = {
-  MalformedCode: "This code cannot be read, or is over 128 KB.",
-  UnsupportedSignature: "This function has a signature a guard cannot stand in for.",
-  NoStorage: "This contract never uses storage, so a cap has nowhere to count. Closing works.",
-  BadCap: "This total is too large.",
-};
-
-/** @param {Uint8Array} wasm @returns {Fn[]} */
-function functions(wasm) {
-  const type = (/** @type {any} */ t) =>
-    t.type.replace("scSpecType", "") + (t.type === "scSpecTypeBytesN" ? `<${t.bytesN.n}>` : "");
-  return contract.Spec.fromWasm(wasm)
-    .funcs()
-    .map((f) => ({
-      name: String(f.name),
-      inputs: f.inputs.map((i) => ({ name: String(i.name), type: type(i.type) })),
-    }))
-    .filter(({ name }) => !name.startsWith("__"));
-}
-
-/** The function that replaces the contract's code, if it takes the hash first. @param {Fn[]} all */
-const upgrade = (all) =>
-  all.find(
-    ({ name, inputs }) =>
-      /upgrade|wasm|code|migrate/i.test(name) && inputs[0]?.type === "BytesN<32>",
-  );
-
-/** @param {Fn} f */
-const signature = ({ name, inputs }) => `${name}(${inputs.map((i) => i.name).join(", ")})`;
-
-/** Where the amount is, if there is one. @param {Fn} f */
-function amountOf({ inputs }) {
-  const numbers = inputs.flatMap((input, i) => (input.type === "I128" ? [{ ...input, i }] : []));
-  return numbers.find(({ name }) => name.startsWith("amount")) ?? numbers[0];
-}
+/** @typedef {import("../../client/inspect.js").Fn} Fn */
 
 /** @param {import("../../client/engine.js").Engine} engine @param {Uint8Array} sample the demo vault */
 export function setUpInspector(engine, sample) {
@@ -119,7 +83,7 @@ export function setUpInspector(engine, sample) {
 
   /** @param {string} title @param {string | null} id @param {Uint8Array} code @param {Fn[]} all */
   function describe(title, id, code, all) {
-    const way = upgrade(all);
+    const way = upgradeOf(all);
     const verdict = way
       ? [
           h("strong", { className: "yes" }, "It can adopt Cliquet as it is."),

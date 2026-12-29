@@ -45,9 +45,14 @@ export class Contract {
     });
   }
 
+  /** What a call would do and cost. @param {string} fn @param {object} args @param {string} [source] */
+  simulate(fn, args, source) {
+    return this.#named(this.network.simulate(this.operation(fn, args), source));
+  }
+
   /** @param {string} fn @param {object} args */
   async read(fn, args) {
-    const sim = await this.#named(this.network.simulate(this.operation(fn, args)));
+    const sim = await this.simulate(fn, args);
     return unwrap(this.spec.funcResToNative(fn, /** @type {any} */ (sim.result).retval));
   }
 

@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+// @ts-check
+/** The command line: the same client as the page, for teams and their bots. */
+import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { COMMANDS } from "./commands.js";
+import { Network, Refused, TESTNET } from "../client/network.js";
+import { artifact, deployment, loadEngine, xlmContract } from "../client/node.js";
+import { Cliquet } from "../client/cliquet.js";
+import { CannotPatch } from "../client/engine.js";
+import { REASONS } from "../client/inspect.js";
+import { preparePractice } from "../client/practice.js";
+
+const HELP = `Cliquet: emergency patches for Stellar contracts that can only say no.
+
+Try it
+  drill                               a thief, a bot on guard, and the time it takes
+
+Look (no key needed)
+  inspect <contract>                  can it join a fleet, and which functions can be guarded
+  preview <contract> <function>...    the patch, before anything is sent; --cap, --out
+  compare <before> <after>            what differs between two versions of a contract
+  status <fleet>                      who can do what, and the guards in force
+  verify <fleet>                      rebuild the live code from the public list of guards
+
+Decide (with the key of an account in CLIQUET_SECRET)
+  open <name> <contract>              open a fleet for this code; --config fleet.json
+  adopt <fleet> <contract>            bring in a live contract through its upgrade function
+  close <fleet> <function>...         refuse every call
+  cap <fleet> <total> <function>...   let this much through in total, on each contract
+  propose <fleet> lift <guard> | replace <hash> | configure <fleet.json>
+  approve | execute | cancel <fleet> <proposal>
+
+Guard
+  watch <fleet> <function>...         patch by itself when money leaves too fast;
+                                      --vault (repeat it), --drop 10, --window 300, --cap,
+                                      --token, --webhook
+
+A <contract> is an address (C...) or a .wasm file. Totals are in the smallest
+unit of the token. A capped function counts its argument called "amount", or the
+one you name by position from 0, as in borrow:1.
+
+Options
+  --network <name or file.json>       testnet (default), practice (offline, for the drill),
+                                      or a file with rpcUrl, passphrase and cliquet
+  --json                              print results as JSON
+`;
+
+const OPTIONS = /** @type {const} */ ({
+  help: { type: "boolean", short: "h" },
+  json: { type: "boolean" },
+  network: { type: "string", default: "testnet" },
+  cap: { type: "string" },
+  out: { type: "string" },
+  config: { type: "string" },
+  vault: { type: "string", multiple: true },
+  token: { type: "string" },
+  drop: { type: "string", default: "10" },
+  window: { type: "string", default: "300" },
+  webhook: { type: "string" },
+});
+
+/** @param {string} name */
+async function connect(name) {
+  if (name === "practice") return preparePractice(artifact);
+  if (name === "testnet") {
+    const deployed = deployment("testnet");
+    return { network: new Network(TESTNET), deployed };
+  }
+  const { cliquet, ...settings } = JSON.parse(readFileSync(name, "utf8"));
+  const network = new Network({ name, ...settings });
+  const token = xlmContract(settings.passphrase);
+  return { network, deployed: { cliquet: { contract: cliquet }, token } };
+}
+
+/** @param {unknown} e */
+function explain(e) {
+  if (e instanceof CannotPatch) return REASONS[e.message] ?? e.message;
+  const { reason, message, detail } = /** @type {any} */ (e);
+  if (reason) return `Refused: ${reason.name}. ${reason.meaning}`;
+  if (e instanceof Refused)
+    return `Refused: ${message}\n${detail === message ? "" : detail}`.trim();
+  return message;
+}
+
+async function main() {
+  const { values: options, positionals } = parseArgs({ options: OPTIONS, allowPositionals: true });
+  const [name, ...args] = positionals;
+  if (options.help || !name) return console.log(HELP);
+  const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : null;
+  if (!command) throw new Error(`There is no command ${name}. Run it with --help to see them all.`);
+  const { network, deployed } = await connect(options.network);
+  const result = await command({
+    args,
+    options,
+    network,
+    deployed,
+    engine: await loadEngine(),
+    cliquet: new Cliquet(network, deployed.cliquet.contract, artifact("cliquet")),
+    say: (words) => options.json || console.log(words),
+  });
+  if (options.json && result !== undefined) {
+    const plain = (/** @type {string} */ _key, /** @type {any} */ value) => {
+      if (typeof value === "bigint") return value.toString();
+      return value instanceof Uint8Array ? Buffer.from(value).toString("hex") : value;
+    };
+    console.log(JSON.stringify(result, plain, 2));
+  }
+}
+
+main().catch((e) => {
+  console.error(explain(e));
+  process.exitCode = 1;
+});

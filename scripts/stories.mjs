@@ -6,6 +6,7 @@ import { Bank, LENDING_DOORS, units, WITHDRAW_DOOR } from "../client/bank.js";
 import { cap, Cliquet, CLOSE, Contract, hex, randomBytes, sha256 } from "../client/cliquet.js";
 import { Refused, sleep } from "../client/network.js";
 import { artifact, loadEngine } from "../client/node.js";
+import { Watchman } from "../client/watch.js";
 
 /**
  * @typedef {object} Stage
@@ -306,6 +307,90 @@ export async function adoption({ net, deployed, log }) {
   );
   return story;
 }
+
+/**
+ * A bot holds the guardian's key, and a thief comes when everyone sleeps.
+ * @param {Stage & { pace?: number, every?: number }} stage milliseconds between two
+ *   thefts, and between two looks of the bot
+ */
+export async function watchman({ net, deployed, log, pace = 0, every = 1000 }) {
+  const story = new Story("A bot on guard, and nobody else awake", log);
+  const { bank } = await Bank.create(net, deployed, wasm);
+  const { cliquet, tag } = bank;
+  const { guardian, thief } = bank.people;
+  const orders = {
+    tag,
+    vaults: bank.vaults.map((v) => v.id),
+    token: deployed.token,
+    drop: 0.1,
+    window: 300,
+    doors: LENDING_DOORS,
+    rule: CLOSE,
+  };
+  const bot = new Watchman(cliquet, guardian, orders);
+  await bot.rehearse();
+  const troubles = [];
+  const watch = new AbortController();
+  const patched = new Promise((resolve) => {
+    const onPatch = (_alarm, receipt) => resolve(receipt);
+    bot.run({ signal: watch.signal, every, onPatch, onTrouble: (e) => troubles.push(e) });
+  });
+  try {
+    // The thief takes 400 XLM from one vault after the other, as fast as the network goes.
+    const thefts = [];
+    const loot = { borrower: thief.publicKey(), amount: units(400) };
+    let refusal = null;
+    while (!refusal && thefts.length < 18) {
+      try {
+        thefts.push(await bank.steal(thefts.length % 3, loot.amount));
+        await sleep(pace);
+      } catch (e) {
+        if (!(e instanceof Refused)) throw e;
+        refusal = e;
+      }
+    }
+    const patience = new Promise((resolve) => setTimeout(resolve, 60_000).unref());
+    const receipt = await Promise.race([patched, patience]);
+    if (!receipt) throw new Error(`The bot did nothing. ${troubles.join(" ")}`);
+    const [first] = thefts;
+    await story.ok("The thief borrows 400 XLM with no deposit", Promise.resolve(first));
+    const ledgers = receipt.ledger - first.ledger;
+    const seconds = receipt.closedAt - first.closedAt;
+    await story.ok(
+      `The bot closes both lending doors on its own, ${ledgers === 1 ? "in the next ledger" : `${ledgers} ledgers later`}, after ${seconds} ${seconds === 1 ? "second" : "seconds"}`,
+      Promise.resolve(receipt),
+    );
+    const { vaults } = await bank.look();
+    const left = vaults.reduce((sum, { balance }) => sum + balance, 0n);
+    story.check(
+      `The thief got ${count(400 * thefts.length)} XLM out of 7,500, and the rest is still there`,
+      left === units(7_500 - 400 * thefts.length),
+    );
+    await story.refused(
+      "The thief tries again",
+      "DoorClosed",
+      bank.vaults[2],
+      "borrow",
+      loot,
+      thief,
+      [debtView(thief)],
+    );
+    const rest = vaults[2].balance;
+    await story.ok(
+      `A customer withdraws ${count(Number(rest / units(1)))} XLM from the third vault`,
+      bank.withdraw(2, rest),
+    );
+    await sleep(3 * every);
+    const { guards } = await cliquet.read("fleet", { tag });
+    story.check("The bot sees that money leave too, and adds nothing", guards.length === 1);
+    return Object.assign(story, { reaction: { ledgers, seconds, thefts: thefts.length } });
+  } finally {
+    watch.abort();
+  }
+}
+
+/** @param {number} n */
+const count = (n) => n.toLocaleString("en-US");
 
 /**
  * Circle's published bridge code, on our own copy with our own worthless token.

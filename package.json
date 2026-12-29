@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "cliquet": "bin/cliquet.js"
+  },
   "license": "Apache-2.0",
   "description": "Emergency patches for Stellar contracts that can only say no.",
   "engines": {
@@ -16,7 +19,7 @@
   },
   "scripts": {
     "start": "node server/index.js",
-    "test": "tsc -p . && node --test tests/js/",
+    "test": "tsc -p . && node --test tests/js/*.test.js",
     "build:contracts": "sh scripts/build.sh",
     "build:web": "node scripts/build-web.mjs",
     "fetch-real": "node scripts/fetch-real.mjs",

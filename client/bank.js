@@ -3,15 +3,9 @@
  * The demo bank: three vaults that share one fleet, and the people around
  * them. Every visitor gets their own, with keys made on the spot.
  */
-import {
-  Address,
-  Contract as Id,
-  Keypair,
-  Operation,
-  scValToNative,
-  xdr,
-} from "@stellar/stellar-sdk";
+import { Address, Contract as Id, Keypair, Operation, scValToNative } from "@stellar/stellar-sdk";
 import { Cliquet, Contract, hex, randomBytes } from "./cliquet.js";
+import { balanceKey } from "./token.js";
 
 /** @typedef {import("./network.js").Network} Network */
 
@@ -129,7 +123,7 @@ export class Bank {
       this.cliquet.read("live_code", { tag }),
     ]);
     const found = new Map(entries.map(({ key, val }) => [key.toXdr("base64"), val]));
-    const valueOf = (/** @type {xdr.LedgerKey} */ key) =>
+    const valueOf = (/** @type {import("@stellar/stellar-sdk").xdr.LedgerKey} */ key) =>
       /** @type {any} */ (found.get(key.toXdr("base64")))?.contractData.val;
     const caps = fleet.guards.filter((/** @type {any} */ guard) => guard.rule.tag === "Cap");
     return {
@@ -175,17 +169,6 @@ export class Bank {
     const { guardian } = this.people;
     return this.cliquet.emergency(guardian, this.tag, code, doors, rule, this.vaults[0].id);
   }
-}
-
-/** Where a token keeps what a contract owns. @param {string} token @param {string} owner */
-function balanceKey(token, owner) {
-  return xdr.LedgerKey.contractData(
-    new xdr.LedgerKeyContractData({
-      contract: Address.fromString(token).toScAddress(),
-      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Balance"), Address.fromString(owner).toScVal()]),
-      durability: xdr.ContractDataDurability.persistent,
-    }),
-  );
 }
 
 /** What the guards counted so far in a contract, by guard number. @param {any} instance */

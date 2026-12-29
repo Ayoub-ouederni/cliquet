@@ -42,8 +42,11 @@ export const TESTNET = {
 /** Simulations need a source account, but it does not have to exist. */
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
-/** What a node answers when it has a problem of its own. */
-const INTERNAL_ERROR = -32603;
+/**
+ * Whether a node says it has a problem of its own, such as a full queue, and
+ * not that the request is wrong. @param {number} [code] of a JSON-RPC error
+ */
+const ownFault = (code = 0) => code === -32603 || (code <= -32000 && code >= -32099);
 
 /** A contract or the network said no. */
 export class Refused extends Error {
@@ -66,6 +69,7 @@ export class Refused extends Error {
  * @typedef {object} Receipt
  * @property {string} hash
  * @property {number} ledger
+ * @property {number} closedAt when that ledger closed, in seconds
  * @property {ScVal | undefined} returnValue
  * @property {any} value the return value, as plain JavaScript
  * @property {bigint} fee charged, in stroops
@@ -94,7 +98,7 @@ export class Network {
   async #ask(client, url, request) {
     const answer = await client.post(url, request, { timeout: 20_000 });
     const { result, error } = answer.data;
-    if (error?.code === INTERNAL_ERROR) throw new Error(error.message);
+    if (ownFault(error?.code)) throw new Error(error.message);
     if (result?.latestLedger < this.ledger) throw new Error("This node is late.");
     this.ledger = result?.latestLedger ?? this.ledger;
     return answer;
@@ -124,6 +128,11 @@ export class Network {
   /** The bytes a contract runs right now, read from the ledger. @param {string} contract */
   async codeOf(contract) {
     return new Uint8Array(await this.server.getContractWasmByContractId(contract));
+  }
+
+  /** Code installed on the network, by its hash. @param {string} hash in hexadecimal */
+  async wasmOf(hash) {
+    return new Uint8Array(await this.server.getContractWasmByHash(hash, "hex"));
   }
 
   /**
@@ -306,6 +315,7 @@ export class Network {
     return {
       hash,
       ledger: done.ledger,
+      closedAt: Number(done.createdAt),
       returnValue: done.returnValue,
       value: done.returnValue && scValToNative(done.returnValue),
       fee: BigInt(done.resultXdr.feeCharged),

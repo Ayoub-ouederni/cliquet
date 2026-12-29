@@ -693,6 +693,7 @@ legend {
   cursor: pointer;
 }
 #stories small {
+  white-space: nowrap;
   font-size: 16px;
   font-weight: 400;
 }
@@ -822,6 +823,7 @@ footer {
   tr {
     display: grid;
     grid-template-columns: 1fr auto;
+    align-items: baseline;
     padding: 8px 0;
     border-top: 1px solid #d5c49b;
   }

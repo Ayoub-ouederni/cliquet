@@ -1,0 +1,191 @@
+// The command line, run as a team would, against a node on this computer.
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { Address, Operation } from "@stellar/stellar-sdk";
+import { Bank, units } from "../../client/bank.js";
+import { randomBytes, sha256 } from "../../client/cliquet.js";
+import { artifact } from "../../client/node.js";
+import { PRACTICE_PASSPHRASE, preparePractice } from "../../client/practice.js";
+import { listen } from "../../server/index.js";
+import { publicNode } from "./public-node.js";
+
+const CLI = "bin/cliquet.js";
+const VAULT = "artifacts/demo_vault.wasm";
+const wasm = Object.fromEntries(
+  ["cliquet", "cliquet_playground", "demo_vault"].map((name) => [name, artifact(name)]),
+);
+
+let folder;
+let node;
+let networkFile;
+let bank;
+
+before(async () => {
+  folder = await mkdtemp(join(tmpdir(), "cliquet-cli-"));
+  const { network, deployed } = await preparePractice(artifact);
+  node = publicNode(network);
+  networkFile = join(folder, "network.json");
+  const settings = {
+    rpcUrl: await listen(node, 0),
+    passphrase: PRACTICE_PASSPHRASE,
+    cliquet: deployed.cliquet.contract,
+  };
+  await writeFile(networkFile, JSON.stringify(settings));
+  bank = await newBank(network, deployed);
+  newBank.again = () => newBank(network, deployed);
+});
+after(async () => {
+  node.close();
+  await rm(folder, { recursive: true });
+});
+
+const newBank = async (network, deployed) =>
+  (await Bank.create(network, deployed, wasm, { delay: 0n })).bank;
+const environment = (keypair) => ({ ...process.env, CLIQUET_SECRET: keypair?.secret() ?? "" });
+
+/** Runs a command to its end. */
+function run(args, keypair) {
+  return new Promise((resolve) => {
+    const options = { env: environment(keypair) };
+    execFile(process.execPath, [CLI, "--network", networkFile, ...args], options, (e, out, err) =>
+      resolve({ code: e?.code ?? 0, out, err }),
+    );
+  });
+}
+async function result(args, keypair) {
+  const { code, out, err } = await run(["--json", ...args], keypair);
+  assert.equal(code, 0, `${args.join(" ")}: ${err}`);
+  return JSON.parse(out);
+}
+
+test("inspect and preview need no key", async () => {
+  const { upgrade, functions } = await result(["inspect", VAULT]);
+  assert.equal(upgrade, "upgrade");
+  const borrow = functions.find((f) => f.function === "borrow(borrower, amount)");
+  assert.deepEqual([borrow.close, borrow.cap], [true, "amount"]);
+
+  const { out } = await run(["preview", VAULT, "borrow", "--cap", "500"]);
+  assert.match(out, /borrow capped at 500 in total: \d+ bytes more/);
+  assert.match(out, /error 9003, CapReached/);
+});
+
+test("an emergency, from the first patch to the repair", async () => {
+  const { tag, people, vaults } = bank;
+  const { owner, partner, guardian } = people;
+  const vault = vaults[0].id;
+
+  const capped = await result(["cap", tag, "5_000", "borrow", "borrow_to"], guardian);
+  const closed = await result(["close", tag, "borrow", "--vault", vault], guardian);
+  assert.deepEqual([capped.guard, closed.guard], [0, 1]);
+  const { guards } = await result(["status", tag]);
+  assert.deepEqual(
+    guards.map((g) => g.rule.tag),
+    ["Cap", "Close"],
+  );
+  const rebuilt = await result(["verify", tag]);
+  assert.deepEqual([rebuilt.guards, rebuilt.live], [2, closed.code]);
+  const seen = await result(["compare", VAULT, vault]);
+  assert.deepEqual([seen.guards.length, seen.surprises], [3, []]);
+
+  const { proposal } = await result(["propose", tag, "lift", "0"], owner);
+  await result(["approve", tag, String(proposal)], partner);
+  await result(["execute", tag, String(proposal), "--vault", vault], owner);
+  assert.equal((await result(["status", tag])).guards.length, 0);
+});
+
+test("a refusal is named, and a mistake is explained", async () => {
+  const { tag, people } = bank;
+  const wrong = [
+    [["close", tag, "withdraw"], people.guardian, /Refused: ProtectedFunction/],
+    [["close", tag, "borrow"], people.thief, /Refused: NotGuardian/],
+    [["close", tag, "borow"], people.guardian, /no function borow.*borrow/],
+    [["close", tag, "borrow"], null, /CLIQUET_SECRET/],
+    [["cap", tag, "5", "upgrade"], people.guardian, /which argument is the amount/],
+    [["status", "nobody"], null, /Refused: UnknownFleet/],
+    [["dance"], null, /no command dance/],
+  ];
+  await Promise.all(
+    wrong.map(async ([args, keypair, expected]) => {
+      const { code, err } = await run(args, keypair);
+      assert.equal(code, 1, args.join(" "));
+      assert.match(err, expected);
+      if (keypair) assert.ok(!err.includes(keypair.secret()), "the key was printed");
+    }),
+  );
+});
+
+test("open a fleet, and bring in a live contract", async () => {
+  const { network, token, people } = bank;
+  const { owner, guardian, thief } = people;
+  const me = owner.publicKey();
+  const deploy = Operation.createCustomContract({
+    address: Address.fromString(me),
+    wasmHash: sha256(wasm.demo_vault),
+    constructorArgs: [me, token].map((a) => Address.fromString(a).toScVal()),
+    salt: randomBytes(32),
+  });
+  const { value: vault } = await network.send(deploy, owner);
+
+  const config = join(folder, "fleet.json");
+  const rules = {
+    guardians: [guardian.publicKey()],
+    signers: [me],
+    threshold: 1,
+    delay: 60,
+    protected: ["withdraw", "repay"],
+    keep_alive: 120_960,
+  };
+  await writeFile(config, JSON.stringify(rules));
+  const { fleet } = await result(["open", "mine", VAULT, "--config", config], owner);
+  const stranger = await run(["adopt", fleet, vault], thief);
+  assert.equal(stranger.code, 1, "only the contract's own admin can bring it in");
+  await result(["adopt", fleet, vault], owner);
+  await result(["close", fleet, "borrow", "--vault", vault], guardian);
+  assert.deepEqual((await result(["compare", VAULT, vault])).guards, ["borrow"]);
+});
+
+test("the bot patches by itself, and wakes people up", async () => {
+  const { tag, people, vaults, cliquet } = await newBank.again().then((b) => ((bank = b), b));
+  const messages = [];
+  const hook = createServer(async (request, response) => {
+    const parts = await Array.fromAsync(request);
+    messages.push(JSON.parse(Buffer.concat(parts).toString()).text);
+    response.end();
+  });
+  const webhook = await listen(hook, 0);
+  const args = ["watch", tag, "borrow", "borrow_to", "--webhook", webhook];
+  for (const { id } of vaults) args.push("--vault", id);
+  args.push("--token", bank.token);
+  const bot = spawn(process.execPath, [CLI, "--network", networkFile, ...args], {
+    env: environment(people.guardian),
+  });
+  try {
+    let said = "";
+    const until = (words) =>
+      new Promise((resolve, reject) => {
+        const look = () => words.test(said) && resolve();
+        bot.stdout.on("data", (text) => ((said += text), look()));
+        bot.stderr.on("data", (text) => reject(new Error(String(text))));
+        look();
+      });
+    await until(/On guard/);
+    await bank.steal(1, units(400));
+    await until(/Patched/);
+    const { guards } = await cliquet.read("fleet", { tag });
+    assert.equal(guards.length, 1);
+    await assert.rejects(bank.steal(2, units(400)), { message: "DoorClosed" });
+    await bank.withdraw(2, units(2_500));
+    while (messages.length === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.match(messages[0], new RegExp(`${vaults[1].id} went from .* Patched ${tag}`));
+  } finally {
+    bot.kill("SIGINT");
+    hook.close();
+  }
+  const code = await new Promise((resolve) => bot.once("exit", resolve));
+  assert.equal(code, 0);
+});

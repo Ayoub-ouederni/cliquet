@@ -15,12 +15,18 @@
     "axios": "1.23.0"
   },
   "scripts": {
+    "start": "node server/index.js",
+    "test": "tsc -p . && node --test tests/js/",
+    "build:contracts": "sh scripts/build.sh",
+    "build:web": "node scripts/build-web.mjs",
     "fetch-real": "node scripts/fetch-real.mjs",
     "deploy": "node scripts/deploy.mjs",
     "evidence": "node scripts/evidence.mjs && node scripts/check-evidence.mjs",
     "check-evidence": "node scripts/check-evidence.mjs"
   },
   "devDependencies": {
+    "@fontsource/courier-prime": "6.0.0",
+    "@fontsource/zilla-slab": "6.0.0",
     "@types/node": "26.6.12",
     "esbuild": "0.28.2",
     "playwright": "1.66.1",

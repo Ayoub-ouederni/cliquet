@@ -3,8 +3,15 @@
  * The demo bank: three vaults that share one fleet, and the people around
  * them. Every visitor gets their own, with keys made on the spot.
  */
-import { Keypair, Operation } from "@stellar/stellar-sdk";
-import { Cliquet, Contract, randomBytes } from "./cliquet.js";
+import {
+  Address,
+  Contract as Id,
+  Keypair,
+  Operation,
+  scValToNative,
+  xdr,
+} from "@stellar/stellar-sdk";
+import { Cliquet, Contract, hex, randomBytes } from "./cliquet.js";
 
 /** @typedef {import("./network.js").Network} Network */
 
@@ -45,13 +52,15 @@ export class Bank {
   /**
    * @param {Network} network @param {Cliquet} cliquet @param {People} people
    * @param {string} tag @param {string[]} vaults @param {Uint8Array} vaultWasm
+   * @param {string} token
    */
-  constructor(network, cliquet, people, tag, vaults, vaultWasm) {
+  constructor(network, cliquet, people, tag, vaults, vaultWasm, token) {
     this.network = network;
     this.cliquet = cliquet;
     this.people = people;
     this.tag = tag;
     this.vaults = vaults.map((id) => new Contract(network, id, vaultWasm));
+    this.token = token;
   }
 
   /**
@@ -102,8 +111,43 @@ export class Bank {
     ]);
     const cliquet = new Cliquet(network, deployment.cliquet.contract, wasm.cliquet);
     const { tag, vaults: ids } = created.value;
-    const bank = new Bank(network, cliquet, people, tag, ids, wasm.demo_vault);
+    const bank = new Bank(network, cliquet, people, tag, ids, wasm.demo_vault, deployment.token);
     return { bank, receipt: created };
+  }
+
+  /**
+   * What the vaults hold, the code they run, and what its caps still let out.
+   * @returns {Promise<{ code: string, vaults: { balance: bigint, left: bigint | null }[] }>}
+   */
+  async look() {
+    const { tag, vaults } = this;
+    const instances = vaults.map((vault) => new Id(vault.id).getFootprint());
+    const balances = vaults.map((vault) => balanceKey(this.token, vault.id));
+    const [{ entries }, fleet, code] = await Promise.all([
+      this.network.server.getLedgerEntries(...instances, ...balances),
+      this.cliquet.read("fleet", { tag }),
+      this.cliquet.read("live_code", { tag }),
+    ]);
+    const found = new Map(entries.map(({ key, val }) => [key.toXdr("base64"), val]));
+    const valueOf = (/** @type {xdr.LedgerKey} */ key) =>
+      /** @type {any} */ (found.get(key.toXdr("base64")))?.contractData.val;
+    const caps = fleet.guards.filter((/** @type {any} */ guard) => guard.rule.tag === "Cap");
+    return {
+      code: hex(code),
+      vaults: vaults.map((_, i) => {
+        const counted = counters(valueOf(instances[i]));
+        const left = caps.map(
+          (/** @type {any} */ { number, rule }) => rule.values[0] - (counted.get(number) ?? 0n),
+        );
+        const balance = valueOf(balances[i]);
+        return {
+          balance: balance ? scValToNative(balance).amount : 0n,
+          left: left.length
+            ? left.reduce((/** @type {bigint} */ a, /** @type {bigint} */ b) => (a < b ? a : b))
+            : null,
+        };
+      }),
+    };
   }
 
   /** The code all vaults run now, read from the ledger. */
@@ -131,4 +175,26 @@ export class Bank {
     const { guardian } = this.people;
     return this.cliquet.emergency(guardian, this.tag, code, doors, rule, this.vaults[0].id);
   }
+}
+
+/** Where a token keeps what a contract owns. @param {string} token @param {string} owner */
+function balanceKey(token, owner) {
+  return xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: Address.fromString(token).toScAddress(),
+      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Balance"), Address.fromString(owner).toScVal()]),
+      durability: xdr.ContractDataDurability.persistent,
+    }),
+  );
+}
+
+/** What the guards counted so far in a contract, by guard number. @param {any} instance */
+function counters(instance) {
+  /** @type {Map<number, bigint>} */
+  const counted = new Map();
+  for (const { key, val } of instance.instance.storage ?? []) {
+    const [, number] = /^_clq(\d+)$/.exec(key.type === "scvSymbol" ? String(key.sym) : "") ?? [];
+    if (number) counted.set(Number(number), scValToNative(val));
+  }
+  return counted;
 }

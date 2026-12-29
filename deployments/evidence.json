@@ -6,7 +6,7 @@
       "title": "An emergency on three vaults",
       "steps": [
         {
-          "what": "One fleet of three vaults opens, 2 500 XLM in each",
+          "what": "One fleet of three vaults opens, 2,500 XLM in each",
           "result": "ok",
           "tx": "43e10ab51674ace5fc71a37507303845a7659694064dfd8d12773b350c179029",
           "ledger": 6500438,
@@ -38,7 +38,7 @@
           "feeXlm": 0.0039074
         },
         {
-          "what": "A customer withdraws all 2 500 XLM from the third vault",
+          "what": "A customer withdraws all 2,500 XLM from the third vault",
           "result": "ok",
           "tx": "e11f4066533bbb5fea66befe8910ed7610c3e868cfc3bcd3827a177f5ec9e1f9",
           "ledger": 6500441,
@@ -156,7 +156,7 @@
           "feeXlm": 0.0043017
         },
         {
-          "what": "A customer deposits 3 000 XLM",
+          "what": "A customer deposits 3,000 XLM",
           "result": "ok",
           "tx": "65882030635840422b2ab839b862c84727c608d7efc6bffa9e7f6de667a06cd5",
           "ledger": 6500440,
@@ -189,7 +189,7 @@
           "tx": "c7e8c6c10048e9a5fd3718bda0e359d197848028dccf0b93c21d30dbc40801bc"
         },
         {
-          "what": "The customer withdraws all that is left, 2 300 XLM",
+          "what": "The customer withdraws all that is left, 2,300 XLM",
           "result": "ok",
           "tx": "fd3f95c4068fec2a749486f65255bc7345bc82b6e131bc5917edbc273503ad9b",
           "ledger": 6500445,
@@ -208,7 +208,7 @@
           "feeXlm": 0.0421299
         },
         {
-          "what": "Its team opens a fleet for its 89 634 bytes of code",
+          "what": "Its team opens a fleet for its 89,634 bytes of code",
           "result": "ok",
           "tx": "b864c6bda89437edd7405d42761fd8872abe5807d6e44b05b4fabe8752a5e273",
           "ledger": 6500445,
@@ -226,7 +226,7 @@
           "result": "checked"
         },
         {
-          "what": "An emergency caps what leaves at 1 000",
+          "what": "An emergency caps what leaves at 1,000",
           "result": "ok",
           "tx": "6f0d452f0c6eed94b7d9c78a0206f872853f190cd6373c5cac8a5fa5931692ce",
           "ledger": 6500447,

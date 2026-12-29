@@ -89,7 +89,7 @@ export async function emergency({ net, deployed, log }) {
   const { guardian, thief } = bank.people;
   const borrow = (amount) => ({ borrower: thief.publicKey(), amount: units(amount) });
   const debt = [debtView(thief)];
-  await story.ok("One fleet of three vaults opens, 2 500 XLM in each", receipt);
+  await story.ok("One fleet of three vaults opens, 2,500 XLM in each", receipt);
   await story.ok("The thief borrows 800 XLM with no deposit", bank.steal(0, units(800)));
 
   const before = await bank.liveCode();
@@ -167,7 +167,7 @@ export async function emergency({ net, deployed, log }) {
     again(),
     misbehave(),
     story.ok(
-      "A customer withdraws all 2 500 XLM from the third vault",
+      "A customer withdraws all 2,500 XLM from the third vault",
       bank.withdraw(2, units(2_500)),
     ),
   ]);
@@ -278,7 +278,7 @@ export async function adoption({ net, deployed, log }) {
   );
   const vault = new Contract(net, id, wasm.demo_vault);
   await story.ok(
-    "A customer deposits 3 000 XLM",
+    "A customer deposits 3,000 XLM",
     vault.send("deposit", { from: owner.publicKey(), amount: units(3_000) }, owner),
   );
   const steal = (amount) => ({ borrower: thief.publicKey(), amount: units(amount) });
@@ -301,7 +301,7 @@ export async function adoption({ net, deployed, log }) {
     [debtView(thief)],
   );
   await story.ok(
-    "The customer withdraws all that is left, 2 300 XLM",
+    "The customer withdraws all that is left, 2,300 XLM",
     vault.send("withdraw", { to: owner.publicKey(), amount: units(2_300) }, owner),
   );
   return story;
@@ -409,7 +409,7 @@ export async function circle({ net, deployed, log }, real) {
     keep_alive: 17_280 * 8,
   };
   const tag = await story.ok(
-    "Its team opens a fleet for its 89 634 bytes of code",
+    "Its team opens a fleet for its 89,634 bytes of code",
     cliquet.open(team, "bridge", code, config),
   );
   await story.ok(
@@ -422,7 +422,7 @@ export async function circle({ net, deployed, log }, real) {
     amount_arg: 1,
   }));
   await story.ok(
-    "An emergency caps what leaves at 1 000",
+    "An emergency caps what leaves at 1,000",
     cliquet.emergency(team, tag, code, doors, cap(units(1_000)), id),
   );
   await story.ok("600 leave", bridge.send("deposit_for_burn", burn(600), user));

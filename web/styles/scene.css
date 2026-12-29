@@ -1,0 +1,240 @@
+/* The drawing. `--dawn` goes from 0, night, to 1, morning. */
+
+.scene svg {
+  --dawn: 0;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  user-select: none;
+}
+.scene text {
+  font-family: var(--slab);
+  font-weight: 700;
+  font-variant-numeric: lining-nums;
+  fill: var(--ink);
+}
+.scene .name {
+  font-size: 21px;
+  letter-spacing: 0.24em;
+}
+.scene .sign text {
+  font-size: 16px;
+  letter-spacing: 0.08em;
+}
+.scene .sign .code {
+  font-family: var(--type);
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.scene .plate {
+  font-size: 14px;
+  letter-spacing: 0.06em;
+}
+.scene .tiny {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.scene .balance {
+  font-size: 18px;
+}
+.scene .hash {
+  font-family: var(--type);
+  font-size: 17px;
+}
+.scene .left {
+  font-size: 18px;
+}
+.scene .light {
+  fill: var(--paper);
+}
+.scene .number {
+  font-size: 30px;
+  fill: var(--paper);
+}
+
+/* Night and day. */
+.day {
+  opacity: var(--dawn);
+}
+.stars,
+.moon {
+  opacity: calc(1 - var(--dawn) * 1.4);
+}
+.stars circle:nth-child(3n) {
+  animation: twinkle 4s ease-in-out infinite alternate;
+}
+.glow {
+  opacity: calc(0.24 - var(--dawn) * 0.2);
+}
+@keyframes twinkle {
+  to {
+    opacity: 0.25;
+  }
+}
+
+/* The vaults. */
+.level {
+  transition: transform 0.9s cubic-bezier(0.4, 0, 0.3, 1);
+}
+.cap {
+  opacity: 0;
+  transform-box: fill-box;
+}
+.capped .cap {
+  opacity: 1;
+}
+.plate-code.flip {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.plate-code.flip rect {
+  animation: fresh 2.4s ease-out;
+}
+@keyframes fresh {
+  0%,
+  40% {
+    fill: #ffd566;
+  }
+}
+
+/* Faces. */
+.asleep-eyes,
+.awake-eyes,
+.mask,
+.key {
+  display: none;
+}
+.dog.asleep .asleep-eyes,
+.dog.awake .awake-eyes,
+.dog.rogue .mask,
+.signer-a:not(.awake) .asleep-eyes,
+.signer-b:not(.awake) .asleep-eyes,
+.signer-a.awake .awake-eyes,
+.signer-b.awake .awake-eyes,
+.signer-a.awake .key,
+.signer-b.awake .key {
+  display: inline;
+}
+.dog.asleep .head {
+  animation: doze 3.4s ease-in-out infinite alternate;
+}
+.signer-a:not(.awake) .nod,
+.signer-b:not(.awake) .nod {
+  animation: nod 4.2s ease-in-out infinite alternate;
+}
+.signer-b .nod {
+  animation-delay: -1.7s;
+}
+@keyframes doze {
+  from {
+    transform: translate(0, -136px) rotate(-3deg);
+  }
+  to {
+    transform: translate(5px, -126px) rotate(10deg);
+  }
+}
+@keyframes nod {
+  to {
+    transform: translate(2px, 4px) rotate(5deg);
+  }
+}
+
+/* The thief. */
+.carried {
+  display: none;
+}
+.loaded .carried {
+  display: inline;
+}
+.raccoon .tail {
+  animation: tail 1.6s ease-in-out infinite alternate;
+  transform-origin: -20px -34px;
+}
+@keyframes tail {
+  to {
+    transform: rotate(9deg);
+  }
+}
+.running .leg {
+  animation: run 0.22s linear infinite alternate;
+  transform-origin: 0 -28px;
+}
+.running .leg.far {
+  animation-direction: alternate-reverse;
+}
+@keyframes run {
+  from {
+    transform: rotate(-26deg);
+  }
+  to {
+    transform: rotate(26deg);
+  }
+}
+.busy .arm {
+  animation: busy 0.28s ease-in-out infinite alternate;
+  transform-origin: 4px -72px;
+}
+@keyframes busy {
+  to {
+    transform: rotate(-22deg);
+  }
+}
+
+/* The alarm on the guardian's screens. */
+.alarm .screen .bar {
+  fill: var(--red);
+  animation: blink 0.5s steps(2) infinite;
+}
+@keyframes blink {
+  50% {
+    fill: #f0b429;
+  }
+}
+
+/* A refusal. */
+.stamp {
+  animation: stamp 3.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.stamp .refused {
+  font-size: 25px;
+  letter-spacing: 0.12em;
+  fill: var(--red);
+}
+.stamp .why {
+  font-family: var(--type);
+  font-size: 19px;
+  fill: var(--red);
+}
+@keyframes stamp {
+  0% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+  8% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  85% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+.bubble text {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .stamp {
+    animation: none;
+  }
+}

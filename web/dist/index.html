@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cliquet: emergency patches for Stellar contracts that can only say no</title>
+    <meta
+      name="description"
+      content="Close one door of a live Stellar contract, in one transaction, and leave withdrawals open. Play the thief, the guardian and the guardian gone bad."
+    />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="#top" aria-label="Cliquet, top of the page">
+        <img src="icon.svg" alt="" width="38" height="38" />
+        <span>Cliquet</span>
+      </a>
+      <h1>Emergency patches for Stellar contracts that can only say no.</h1>
+      <div id="network" role="group" aria-label="Network">
+        <button id="testnet" aria-pressed="true">Stellar testnet</button>
+        <button id="practice" aria-pressed="false">Practice, offline</button>
+      </div>
+      <button id="again">Start again</button>
+    </header>
+
+    <main id="top">
+      <section class="stage">
+        <div class="picture">
+          <div id="scene" class="scene"></div>
+          <div id="sheet" class="sheet" hidden></div>
+        </div>
+        <aside id="panel" aria-label="What to do"><p class="loading">Opening the doors…</p></aside>
+        <ol id="receipts" aria-label="Receipts, newest first"></ol>
+      </section>
+
+      <section class="paper" id="how">
+        <h2>One way only</h2>
+        <p class="intro">
+          <i lang="fr">Cliquet</i> is French for the little pawl of a ratchet: it lets the wheel
+          turn one way and stops it dead the other way.
+        </p>
+        <div class="steps">
+          <article>
+            <span class="face" data-face="dog"></span>
+            <h3>The guardian picks a door</h3>
+            <p>
+              They send the code the contract runs now, the functions to guard, and a rule: close,
+              or cap the total. There is nothing else to send. New code is not an option.
+            </p>
+          </article>
+          <article>
+            <span class="face" data-face="wheel"></span>
+            <h3>The ledger writes the patch</h3>
+            <p>
+              Cliquet checks the hash of that code, then builds the new version itself, on the
+              network. It puts a small guard in front of each function and leaves every other byte
+              alone.
+            </p>
+          </article>
+          <article>
+            <span class="face" data-face="vault"></span>
+            <h3>The whole fleet switches</h3>
+            <p>
+              Contracts of a fleet look up their code in Cliquet, which protocol 30 made possible
+              (<a href="https://github.com/stellar/stellar-protocol/blob/master/core/cap-0085.md"
+                >CAP-85</a
+              >). One transaction protects them all.
+            </p>
+          </article>
+          <article>
+            <span class="face" data-face="tortoise"></span>
+            <h3>Going back takes a meeting</h3>
+            <p>
+              Lifting a guard or installing the real fix needs several signatures and a delay. The
+              guardian’s key cannot do it, so you can hand it to a bot.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="paper" id="try">
+        <h2>Try your contract</h2>
+        <p class="intro">
+          Paste the address of any contract on the test network, or open its <code>.wasm</code>. The
+          patch is built here, by the engine the ledger runs. Nothing is sent.
+        </p>
+        <form id="lookup">
+          <input
+            id="address"
+            placeholder="C…"
+            aria-label="Contract address"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button class="main">Read it</button>
+          <label class="button"
+            >Open a .wasm file<input id="file" type="file" accept=".wasm"
+          /></label>
+        </form>
+        <p class="small">Or one of these, as published by their teams:</p>
+        <div id="real" class="chips"></div>
+        <div id="report" aria-live="polite"></div>
+      </section>
+
+      <section class="paper" id="evidence">
+        <h2>Played for real</h2>
+        <p class="intro">
+          We ran these stories on the test network on <span id="played">…</span>. Refused calls were
+          sent too, so that the ledger itself says why they failed.
+        </p>
+        <div id="stories"></div>
+      </section>
+
+      <section class="paper" id="limits">
+        <h2>What it will not do</h2>
+        <dl>
+          <dt>My contract has a pause for each function. Why bother?</dt>
+          <dd>
+            Then keep it, it does the same job for the functions it covers. Cliquet is for contracts
+            that shipped without one, or with one big switch for everything.
+          </dd>
+          <dt>Does a guard protect the money?</dt>
+          <dd>
+            It protects a door, not the room. If money can leave by another function, the guardian
+            has to name that one too.
+          </dd>
+          <dt>Would it have protected Blend?</dt>
+          <dd>
+            Not as Blend is written. Its <code>submit</code> function both lends and pays customers
+            back, so closing it would trap them. Cliquet needs a separate way out.
+          </dd>
+          <dt>What does the cap count?</dt>
+          <dd>
+            Raw amounts, for each contract on its own. One cap should cover one token, and a fleet
+            of ten contracts capped at 500 can let out 5,000.
+          </dd>
+          <dt>What if the guardian’s key is stolen?</dt>
+          <dd>
+            They can close doors for no reason, which hurts. They cannot take money, and they cannot
+            touch the functions you protected. List the whole way out for customers:
+            <code>withdraw</code>, and <code>repay</code> if withdrawing needs it.
+          </dd>
+          <dt>And the signers’ keys?</dt>
+          <dd>
+            The signers keep full power, after the delay. Cliquet limits the guardian, not them.
+          </dd>
+          <dt>Is it safe to use today?</dt>
+          <dd>
+            It is a hackathon project. Nobody has audited it, and it only runs on the test network.
+          </dd>
+        </dl>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Apache 2.0. Drawn in SVG, by hand and by code. No tracker, no cookie, and no wallet: the
+        keys you use here are made in this tab and forgotten with it.
+      </p>
+    </footer>
+  </body>
+</html>

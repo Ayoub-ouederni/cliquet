@@ -15,6 +15,14 @@ export const GUARD_ERRORS = {
   9003: { name: "CapReached", meaning: "This would go over the total a guardian allowed." },
 };
 
+/** Errors whose name was thought to be enough in the contract. @type {Record<string, string>} */
+const UNDOCUMENTED = {
+  NotGuardian: "This key is not a guardian of the fleet.",
+  NotSigner: "This key is not one of the signers.",
+  NotEnoughApprovals: "More signers have to approve first.",
+  AlreadyApproved: "This signer already approved.",
+};
+
 /**
  * Names an error number, from the guards or from the contract's own interface.
  * @param {number | null} code
@@ -25,6 +33,7 @@ export function explain(code, spec) {
   if (GUARD_ERRORS[code]) return GUARD_ERRORS[code];
   const found = spec.errorCases().find((c) => c.value === code);
   if (!found) return null;
+  const name = String(found.name);
   const doc = String(found.doc).replace(/\s+/g, " ").trim();
-  return { name: String(found.name), meaning: doc };
+  return { name, meaning: doc || (UNDOCUMENTED[name] ?? "") };
 }

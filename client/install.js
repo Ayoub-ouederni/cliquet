@@ -28,6 +28,7 @@ export async function install(network, artifact, token, lifetime) {
     await network.fund(key.publicKey());
     await network.send(Operation.uploadContractWasm({ wasm }), key);
     const code = new xdr.LedgerKeyContractCode({ hash: wasmHash });
+    /** @type {xdr.LedgerKey[]} */
     const keep = [xdr.LedgerKey.contractCode(code)];
     let contract;
     if (deploy) {

@@ -42,6 +42,9 @@ export const TESTNET = {
 /** Simulations need a source account, but it does not have to exist. */
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
+/** What a node answers when it has a problem of its own. */
+const INTERNAL_ERROR = -32603;
+
 /** A contract or the network said no. */
 export class Refused extends Error {
   /**
@@ -74,6 +77,27 @@ export class Network {
     this.settings = settings;
     const allowHttp = settings.rpcUrl.startsWith("http://");
     this.server = new rpc.Server(settings.rpcUrl, { allowHttp });
+    /** The last ledger we heard of. */
+    this.ledger = 0;
+    const { httpClient } = this.server;
+    const post = (/** @type {string} */ url, /** @type {object} */ request) =>
+      retry(() => this.#ask(httpClient, url, request));
+    Object.assign(this.server, { httpClient: { post } });
+  }
+
+  /**
+   * Asks a node. A public address hides several of them, not always at the same
+   * ledger: one that has not seen yet what another told us counts as no answer.
+   * Asking twice is harmless, even to send: a transaction is only applied once.
+   * @param {any} client @param {string} url @param {object} request
+   */
+  async #ask(client, url, request) {
+    const answer = await client.post(url, request, { timeout: 20_000 });
+    const { result, error } = answer.data;
+    if (error?.code === INTERNAL_ERROR) throw new Error(error.message);
+    if (result?.latestLedger < this.ledger) throw new Error("This node is late.");
+    this.ledger = result?.latestLedger ?? this.ledger;
+    return answer;
   }
 
   /** @param {"tx" | "contract" | "account"} kind @param {string} id */
@@ -84,8 +108,12 @@ export class Network {
 
   /** Creates and funds an account with the network's faucet. @param {string} address */
   async fund(address) {
-    const response = await fetch(`${this.settings.friendbotUrl}/?addr=${address}`);
-    if (!response.ok) throw new Error(`The faucet answered ${response.status}. Try again.`);
+    await retry(async () => {
+      const response = await fetch(`${this.settings.friendbotUrl}/?addr=${address}`);
+      // 400 can mean that an earlier try did fund it, and that its answer was lost.
+      if (response.ok || response.status === 400) return;
+      throw Object.assign(new Error(`The faucet answered ${response.status}.`), { response });
+    });
     for (let i = 0; i < 30; i++) {
       if (await this.server.getAccount(address).catch(() => null)) return;
       await sleep(500);
@@ -95,7 +123,7 @@ export class Network {
 
   /** The bytes a contract runs right now, read from the ledger. @param {string} contract */
   async codeOf(contract) {
-    return new Uint8Array(await retry(() => this.server.getContractWasmByContractId(contract)));
+    return new Uint8Array(await this.server.getContractWasmByContractId(contract));
   }
 
   /**
@@ -104,7 +132,7 @@ export class Network {
    */
   async simulate(operation, source = NOBODY) {
     const tx = this.#build(new Account(source, "0"), [operation]);
-    const sim = await retry(() => this.server.simulateTransaction(tx));
+    const sim = await this.server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(sim)) {
       const code = /Error\(Contract, #(\d+)\)/.exec(sim.error);
       const message = code ? `contract error ${code[1]}` : sim.error.split("\n")[0];
@@ -212,7 +240,7 @@ export class Network {
 
   /** @param {string} address */
   #account(address) {
-    return retry(() => this.server.getAccount(address));
+    return this.server.getAccount(address);
   }
 
   /** @param {Account} account @param {Op[]} operations @param {{ fee: number, data: any }} [soroban] */
@@ -256,7 +284,7 @@ export class Network {
 
   /** @param {Transaction} tx @returns {Promise<Receipt>} */
   async #submit(tx) {
-    let sent = await retry(() => this.server.sendTransaction(tx));
+    let sent = await this.server.sendTransaction(tx);
     for (let i = 0; sent.status === "TRY_AGAIN_LATER" && i < 5; i++) {
       await sleep(2000);
       sent = await this.server.sendTransaction(tx);
@@ -299,16 +327,21 @@ export function contractError(events) {
   return null;
 }
 
+/** How long to wait before each new try, in milliseconds. */
+const PAUSES = [500, 1000, 2000, 4000];
+
 /** Tries again when the connection fails, not when the answer is no. @template T @param {() => Promise<T>} ask */
 async function retry(ask) {
-  for (let wait = 500; ; wait *= 2) {
+  for (let tries = 0; ; tries++) {
     try {
       return await ask();
     } catch (e) {
       const status = /** @type {any} */ (e)?.response?.status;
-      const connection = e instanceof TypeError || status === 429 || status >= 500;
-      if (!connection || wait > 4000) throw e;
-      await sleep(wait);
+      if (status < 500 && status !== 429) throw e;
+      if (tries === PAUSES.length) {
+        throw new Error("The network could not be reached.", { cause: e });
+      }
+      await sleep(PAUSES[tries]);
     }
   }
 }

@@ -2,7 +2,7 @@
 
 **Emergency patches for Stellar contracts that can only say no.**
 
-In August 2026 an attacker took about $717,000 from a pool behind Blend. Blend paused its backstop, and roughly $170 million left Stellar between August 22 and 27, [most of it after the pause rather than through the exploit](https://pro.edgex.exchange/en-US/news/article/stellar-tvl-falls-after-blend-exploit). When a contract is under attack, its team usually has two buttons: one that pauses everything, customers' withdrawals included, and one that can change anything, which takes several people to press.
+In August 2026 an attacker took [717,519 USDC from a pool behind Blend](https://github.com/Stellar-Light/stellarlight/pull/2016), in 36 transactions over 53 minutes. The pool had a button that stops trading and leaves withdrawals open, but the only account allowed to press it [was locked for good](https://stellar.expert/explorer/public/account/GABQT4DOTOJDRMQ6UIEH6I3JVYB4E33KZ7DHL4LGTI7PPJ36BZEQQ246). When a contract is under attack, its team usually has two buttons: one that pauses everything, customers' withdrawals included, and one that can change anything, which takes several people to press.
 
 Cliquet is a third button. One guardian closes a single function of a live contract, or caps what it lets out in total, in one transaction. The guardian never supplies code. A contract on the ledger takes the code that is running, adds a small guard in front of the function, and installs the result. The guard can refuse a call or pass it on untouched, so a stolen guardian key cannot take money or lock customers in.
 

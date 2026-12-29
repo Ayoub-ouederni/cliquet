@@ -30,8 +30,7 @@ import { xray } from "./xray.js";
  * @property {(() => void) | null} practice starts over on the practice network, if this is another
  */
 
-const SOURCE =
-  "https://pro.edgex.exchange/en-US/news/article/stellar-tvl-falls-after-blend-exploit";
+const SOURCE = "https://github.com/Stellar-Light/stellarlight/pull/2016";
 const DEPOSIT = 2_500;
 const LOOT = 300;
 const NAMES = { borrow: "Loans", borrow_to: "For a friend" };
@@ -365,9 +364,9 @@ export class Story {
             h(
               "a",
               { href: SOURCE, target: "_blank", rel: "noopener" },
-              "an attacker took about $717,000",
+              "an attacker took 717,519 USDC",
             ),
-            " from a pool behind Blend, on Stellar. Blend’s backstop was paused, and about $170 million left the network, most of it after the pause.",
+            " from a pool behind Blend, on Stellar. It took 36 transactions and 53 minutes, and nobody had a button to stop it.",
           ),
           this.onward("Wake the guardian"),
         );

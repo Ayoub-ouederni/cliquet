@@ -1,4 +1,4 @@
-// Plays the stories on the public test network, all at once, and writes what
+// Plays the stories on the public test network, side by side, and writes what
 // happened to deployments/evidence.json. Refusals are sent too, so each one is
 // a failed transaction anyone can look up.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -11,26 +11,37 @@ const stage = { net: new Network(TESTNET), deployed, log: console.log, delay: 20
 const real = (name) =>
   new Uint8Array(readFileSync(new URL(`../tests/real/${name}.wasm`, import.meta.url)));
 
-const stories = await Promise.all([
-  emergency(stage),
-  watchman(stage),
-  governance(stage),
-  adoption(stage),
-  circle(stage, real),
-  august(stage, real),
-]);
+// How fast is the bot? The same attack again and again, after the stories.
+const ATTACKS = 15;
+/** @type {(() => Promise<any>)[]} */
+const plays = [
+  () => emergency(stage),
+  () => watchman(stage),
+  () => governance(stage),
+  () => adoption(stage),
+  () => circle(stage, real),
+  () => august(stage, real),
+  ...Array.from({ length: ATTACKS }, () => () => watchman({ ...stage, log: () => {} })),
+];
 
-// How fast is the bot? The same attack again and again, a few at a time so as
-// not to crowd the public node.
-const reactions = [];
-while (reactions.length < 15) {
-  const batch = Array.from({ length: 5 }, () => watchman({ ...stage, log: () => {} }));
-  for (const { steps, reaction } of await Promise.all(batch)) {
-    const [theft, patch] = steps;
-    reactions.push({ theft: theft.tx, patch: patch.tx, ...reaction });
-    console.log(`Attack ${reactions.length}: patched ${reaction.ledgers} ledger(s) later`);
+// A few at a time, so as not to crowd the public node.
+const played = plays.map(() => /** @type {any} */ (null));
+let next = 0;
+const player = async () => {
+  while (next < plays.length) {
+    const i = next++;
+    played[i] = await plays[i]();
+    console.log(`Done: ${played[i].title}`);
   }
-}
+};
+await Promise.all(Array.from({ length: 8 }, player));
+
+const stories = played.slice(0, -ATTACKS);
+const reactions = played.slice(-ATTACKS).map(({ steps: [theft, patch], reaction }) => ({
+  theft: theft.tx,
+  patch: patch.tx,
+  ...reaction,
+}));
 
 const evidence = {
   playedAt: new Date().toISOString(),

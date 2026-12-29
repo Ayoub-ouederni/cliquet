@@ -14,7 +14,7 @@ It says whether the contract can join as it is, and which rules fit each of its 
 
 - **Is there a separate way out for customers?** If one function both lends and pays back, closing it traps people. Split it first.
 - **Which functions let money out?** List them all. `borrow` and `borrow_to` lead to the same room, and a guard only covers the doors it is given.
-- **Is there room?** A guard adds about 130 bytes, and one transaction can write 132,096 bytes, new code included. Up to 105,000 bytes of code, 32 patches of two functions fit. At 120,000 there is room for about 15, at 130,000 for one.
+- **Is there room?** A guard adds 12 to 230 bytes, and one transaction can write 132,096 bytes, new code included. Up to 105,000 bytes of code, 32 patches of two functions fit. At 120,000 there is room for about 15, at 130,000 for one.
 
 ## 2. Write the rules
 

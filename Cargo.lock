@@ -341,8 +341,6 @@ dependencies = [
 name = "cliquet-playground"
 version = "0.1.0"
 dependencies = [
- "cliquet",
- "demo-vault",
  "soroban-sdk",
 ]
 

@@ -13,5 +13,11 @@
   },
   "overrides": {
     "axios": "1.23.0"
+  },
+  "scripts": {
+    "fetch-real": "node scripts/fetch-real.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "evidence": "node scripts/evidence.mjs && node scripts/check-evidence.mjs",
+    "check-evidence": "node scripts/check-evidence.mjs"
   }
 }

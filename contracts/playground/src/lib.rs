@@ -5,12 +5,17 @@
 
 #![no_std]
 
-use cliquet::{CliquetClient, Config};
-use demo_vault::VaultClient;
 use soroban_sdk::{
     contract, contractimpl, contracttype, Address, Bytes, BytesN, ContractExecutable,
     ContractExecutableRef, Env, String, Vec,
 };
+
+mod cliquet {
+    soroban_sdk::contractimport!(file = "../../artifacts/cliquet.wasm");
+}
+mod vault {
+    soroban_sdk::contractimport!(file = "../../artifacts/demo_vault.wasm");
+}
 
 #[contracttype]
 #[derive(Clone)]
@@ -34,12 +39,16 @@ impl Playground {
         customer: Address,
         name: String,
         vault_code: Bytes,
-        config: Config,
+        config: cliquet::Config,
         token: Address,
         vaults: u32,
         deposit: i128,
     ) -> Bank {
-        let tag = CliquetClient::new(&env, &cliquet).open(&team, &name, &vault_code, &config);
+        team.require_auth();
+        if customer != team {
+            customer.require_auth();
+        }
+        let tag = cliquet::Client::new(&env, &cliquet).open(&team, &name, &vault_code, &config);
         let reference = ContractExecutableRef { owner: cliquet, tag: tag.clone() };
         let mut bank = Bank { tag, vaults: Vec::new(&env) };
         for i in 0..vaults {
@@ -50,7 +59,7 @@ impl Playground {
                 ContractExecutable::ExternalRef(reference.clone()),
                 (team.clone(), token.clone()),
             );
-            VaultClient::new(&env, &vault).deposit(&customer, &deposit);
+            vault::Client::new(&env, &vault).deposit(&customer, &deposit);
             bank.vaults.push_back(vault);
         }
         bank

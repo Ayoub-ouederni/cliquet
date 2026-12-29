@@ -1,6 +1,8 @@
 // @ts-check
-/** The Cliquet contract, from JavaScript. */
+/** The Cliquet contract, and any contract, from JavaScript. */
 import { Address, contract, hash, Operation } from "@stellar/stellar-sdk";
+import { Refused } from "./network.js";
+import { explain } from "./refusals.js";
 
 /** @typedef {import("./network.js").Network} Network */
 /** @typedef {import("@stellar/stellar-sdk").Keypair} Keypair */
@@ -17,6 +19,8 @@ import { Address, contract, hash, Operation } from "@stellar/stellar-sdk";
  * @property {string[]} protected
  * @property {number} keep_alive ledgers
  */
+
+/** @typedef {{ tag: "Lift", values: [number] } | { tag: "Replace", values: [Uint8Array] } | { tag: "Configure", values: [Config] }} Action */
 
 /** @type {Rule} */
 export const CLOSE = { tag: "Close" };
@@ -41,19 +45,44 @@ export class Contract {
     });
   }
 
-  /** @param {string} fn @param {object} args @param {string} source any funded account */
-  async read(fn, args, source) {
-    const { sim } = await this.network.simulate(this.operation(fn, args), source);
+  /** @param {string} fn @param {object} args */
+  async read(fn, args) {
+    const sim = await this.#named(this.network.simulate(this.operation(fn, args)));
     return unwrap(this.spec.funcResToNative(fn, /** @type {any} */ (sim.result).retval));
   }
 
   /** @param {string} fn @param {object} args @param {Keypair} source @param {Keypair[]} [signers] */
   async send(fn, args, source, signers) {
-    const receipt = await this.network.send(this.operation(fn, args), source, signers);
+    const operation = this.operation(fn, args);
+    const receipt = await this.#named(this.network.send(operation, source, signers));
     if (receipt.returnValue) {
       receipt.value = unwrap(this.spec.funcResToNative(fn, receipt.returnValue));
     }
     return receipt;
+  }
+
+  /**
+   * Puts a refused call on the ledger. See {@link Network.record}.
+   * @param {string} fn @param {object} args @param {Keypair} source
+   * @param {[string, object][]} views read-only calls that touch the same entries
+   */
+  record(fn, args, source, views) {
+    const like = views.map(([view, viewArgs]) => this.operation(view, viewArgs));
+    return this.network.record(this.operation(fn, args), source, like);
+  }
+
+  /** Gives refusals the name the contract has for them. @template T @param {Promise<T>} call */
+  async #named(call) {
+    try {
+      return await call;
+    } catch (e) {
+      if (e instanceof Refused) {
+        const reason = explain(e.code, this.spec);
+        if (reason) e.message = reason.name;
+        Object.assign(e, { reason });
+      }
+      throw e;
+    }
   }
 }
 
@@ -80,20 +109,53 @@ export class Cliquet extends Contract {
     return this.send("emergency", args, guardian);
   }
 
-  /** An operation that deploys a contract into a fleet. @param {string} deployer @param {string} tag @param {any[]} constructorArgs @param {Uint8Array} salt */
-  deployMember(deployer, tag, constructorArgs, salt) {
+  /**
+   * Brings a live contract into the fleet, through its own upgrade function.
+   * @param {Keypair} operator @param {string} tag @param {string} member
+   * @param {string} upgrade @param {any[]} [more_args] what it takes after the hash
+   */
+  adopt(operator, tag, member, upgrade, more_args = []) {
+    const args = { tag, member, operator: operator.publicKey(), upgrade, more_args };
+    return this.send("adopt", args, operator);
+  }
+
+  /** @param {Keypair} signer @param {string} tag @param {Action} action */
+  propose(signer, tag, action) {
+    return this.send("propose", { tag, signer: signer.publicKey(), action }, signer);
+  }
+
+  /** @param {Keypair} signer @param {string} tag @param {number} id */
+  approve(signer, tag, id) {
+    return this.send("approve", { tag, signer: signer.publicKey(), id }, signer);
+  }
+
+  /** @param {Keypair} signer @param {string} tag @param {number} id @param {string} [witness] */
+  execute(signer, tag, id, witness) {
+    return this.send("execute", { tag, signer: signer.publicKey(), id, witness }, signer);
+  }
+
+  /**
+   * An operation that deploys a contract straight into a fleet.
+   * @param {string} deployer @param {string} tag @param {any[]} constructorArgs
+   */
+  deployMember(deployer, tag, constructorArgs) {
     return Operation.createCustomContract({
       address: Address.fromString(deployer),
       externalRef: { owner: Address.fromString(this.id), tag },
       constructorArgs,
-      salt,
+      salt: randomBytes(32),
     });
   }
 }
 
+/** @param {number} length */
+export function randomBytes(length) {
+  return crypto.getRandomValues(new Uint8Array(length));
+}
+
 /** @param {Uint8Array} bytes */
 export function sha256(bytes) {
-  return hash(/** @type {any} */ (bytes));
+  return new Uint8Array(hash(/** @type {any} */ (bytes)));
 }
 
 /** @param {Uint8Array} bytes */

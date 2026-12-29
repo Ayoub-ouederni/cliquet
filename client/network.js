@@ -1,21 +1,25 @@
 // @ts-check
 /**
  * Talking to a Stellar network: simulate, sign, send, wait, and turn every
- * refusal into an error with a readable name.
+ * refusal into an error that carries the contract's own error number.
  */
 import {
+  Account,
   Address,
   authorizeEntry,
   BASE_FEE,
   Operation,
   rpc,
   scValToNative,
+  SorobanDataBuilder,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 
 /** @typedef {import("@stellar/stellar-sdk").Keypair} Keypair */
 /** @typedef {import("@stellar/stellar-sdk").xdr.Operation} Op */
 /** @typedef {import("@stellar/stellar-sdk").xdr.ScVal} ScVal */
+/** @typedef {import("@stellar/stellar-sdk").Transaction} Transaction */
+/** @typedef {import("@stellar/stellar-sdk").rpc.Api.SimulateTransactionSuccessResponse} Simulation */
 
 /**
  * @typedef {object} NetworkSettings
@@ -35,14 +39,23 @@ export const TESTNET = {
   explorerUrl: "https://stellar.expert/explorer/testnet",
 };
 
-/** A contract or the host said no. `code` is the contract's error number. */
+/** Simulations need a source account, but it does not have to exist. */
+const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+
+/** A contract or the network said no. */
 export class Refused extends Error {
-  /** @param {string} detail @param {number | null} code */
-  constructor(detail, code) {
-    super(code === null ? detail.split("\n")[0] : `contract error ${code}`);
+  /**
+   * @param {string} message
+   * @param {{ code?: number | null, detail?: string, hash?: string }} [more]
+   */
+  constructor(message, { code = null, detail = message, hash } = {}) {
+    super(message);
     this.name = "Refused";
+    /** The contract's error number, or null if the network itself refused. */
     this.code = code;
     this.detail = detail;
+    /** The transaction, if the refusal was recorded on the ledger. */
+    this.hash = hash;
   }
 }
 
@@ -52,7 +65,6 @@ export class Refused extends Error {
  * @property {number} ledger
  * @property {ScVal | undefined} returnValue
  * @property {any} value the return value, as plain JavaScript
- * @property {number} instructions declared by the transaction
  * @property {bigint} fee charged, in stroops
  */
 
@@ -70,35 +82,35 @@ export class Network {
     return explorerUrl ? `${explorerUrl}/${kind}/${id}` : null;
   }
 
-  /** Creates and funds an account with the test network's faucet. @param {string} address */
+  /** Creates and funds an account with the network's faucet. @param {string} address */
   async fund(address) {
-    const url = `${this.settings.friendbotUrl}/?addr=${address}`;
-    const response = await fetch(url);
+    const response = await fetch(`${this.settings.friendbotUrl}/?addr=${address}`);
     if (!response.ok) throw new Error(`The faucet answered ${response.status}. Try again.`);
     for (let i = 0; i < 30; i++) {
       if (await this.server.getAccount(address).catch(() => null)) return;
-      await sleep(1000);
+      await sleep(500);
     }
     throw new Error("The faucet's payment did not arrive.");
   }
 
-  /**
-   * Runs an operation against the current ledger without sending anything.
-   * @param {Op} operation @param {string} source
-   */
-  async simulate(operation, source) {
-    const account = await this.server.getAccount(source);
-    const tx = this.#build(account, operation);
-    const sim = await this.server.simulateTransaction(tx);
-    if (rpc.Api.isSimulationError(sim)) throw refusal(sim.error);
-    return { tx, sim };
+  /** The bytes a contract runs right now, read from the ledger. @param {string} contract */
+  async codeOf(contract) {
+    return new Uint8Array(await retry(() => this.server.getContractWasmByContractId(contract)));
   }
 
-  /** Calls a read-only function. @param {string} contract @param {string} fn @param {ScVal[]} args @param {string} source */
-  async read(contract, fn, args, source) {
-    const op = Operation.invokeContractFunction({ contract, function: fn, args });
-    const { sim } = await this.simulate(op, source);
-    return sim.result && scValToNative(sim.result.retval);
+  /**
+   * Runs an operation against the current ledger without sending anything.
+   * @param {Op} operation @param {string} [source] @returns {Promise<Simulation>}
+   */
+  async simulate(operation, source = NOBODY) {
+    const tx = this.#build(new Account(source, "0"), [operation]);
+    const sim = await retry(() => this.server.simulateTransaction(tx));
+    if (rpc.Api.isSimulationError(sim)) {
+      const code = /Error\(Contract, #(\d+)\)/.exec(sim.error);
+      const message = code ? `contract error ${code[1]}` : sim.error.split("\n")[0];
+      throw new Refused(message, { code: code && Number(code[1]), detail: sim.error });
+    }
+    return sim;
   }
 
   /**
@@ -109,106 +121,172 @@ export class Network {
    * @returns {Promise<Receipt>}
    */
   async send(operation, source, signers = []) {
-    let { tx, sim } = await this.simulate(operation, source.publicKey());
+    const payer = source.publicKey();
+    let [account, sim] = await Promise.all([this.#account(payer), this.simulate(operation, payer)]);
     if (rpc.Api.isSimulationRestore(sim)) {
       await this.#restore(sim, source);
-      ({ tx, sim } = await this.simulate(operation, source.publicKey()));
+      [account, sim] = await Promise.all([this.#account(payer), this.simulate(operation, payer)]);
     }
     if (signers.length > 0) {
-      const signed = await this.#authorize(operation, sim, signers);
-      ({ tx, sim } = await this.simulate(signed, source.publicKey()));
+      operation = await this.#authorize(operation, sim, signers);
+      sim = await this.simulate(operation, payer);
     }
-    const ready = rpc.assembleTransaction(tx, sim).build();
-    ready.sign(source);
-    return this.#submit(ready);
-  }
-
-  /** Sends classic operations, which need no simulation. @param {Op[]} operations @param {Keypair} source */
-  async sendClassic(operations, source) {
-    const account = await this.server.getAccount(source.publicKey());
-    const tx = this.#build(account, ...operations);
+    const tx = rpc.assembleTransaction(this.#build(account, [operation]), sim).build();
     tx.sign(source);
     return this.#submit(tx);
   }
 
-  /** @param {any} account @param {Op[]} operations */
-  #build(account, ...operations) {
-    const fee = String(Number(BASE_FEE) * 10);
+  /**
+   * Sends classic operations, which need no simulation.
+   * @param {Op[]} operations @param {Keypair} source @param {Keypair[]} [signers]
+   */
+  async sendClassic(operations, source, signers = []) {
+    const tx = this.#build(await this.#account(source.publicKey()), operations);
+    tx.sign(source, ...signers);
+    return this.#submit(tx);
+  }
+
+  /**
+   * Sends a call that the simulation refused, so that the refusal is on the
+   * ledger for anyone to check. A refused simulation does not say which entries
+   * the call needs, so `views` are read-only calls that touch the same ones.
+   * @param {Op} operation @param {Keypair} source @param {Op[]} views
+   * @returns {Promise<string>} the hash of the failed transaction
+   */
+  async record(operation, source, views) {
+    const [account, ...sims] = await Promise.all([
+      this.#account(source.publicKey()),
+      ...views.map((view) => this.simulate(view)),
+    ]);
+    const all = sims.map((sim) => sim.transactionData.build());
+    const keys = all.flatMap((d) => [...d.resources.footprint.readOnly, ...d.resources.footprint.readWrite]);
+    const unique = new Map(keys.map((key) => [String(key.toXdr("base64")), key]));
+    const total = (/** @type {(r: any) => number} */ of) =>
+      all.reduce((sum, d) => sum + Number(of(d.resources)), 0);
+    const fee = 5_000_000n + 3n * sims.reduce((sum, sim) => sum + BigInt(sim.minResourceFee), 0n);
+    const data = new SorobanDataBuilder()
+      .setReadOnly([...unique.values()])
+      .setResources(2 * total((r) => r.instructions) + 10_000_000, total((r) => r.diskReadBytes) + 5_000, 0)
+      .setResourceFee(fee)
+      .build();
+    const tx = this.#build(account, [operation], { fee: Number(fee), data });
+    tx.sign(source);
+    try {
+      await this.#submit(tx);
+    } catch (e) {
+      if (e instanceof Refused && e.hash) return e.hash;
+      throw e;
+    }
+    throw new Error("The call was refused a moment ago, and went through now.");
+  }
+
+  /**
+   * Keeps ledger entries alive for this many ledgers from now.
+   * @param {import("@stellar/stellar-sdk").xdr.LedgerKey[]} keys @param {number} ledgers
+   * @param {Keypair} source
+   */
+  async extend(keys, ledgers, source) {
+    const account = await this.#account(source.publicKey());
+    const operations = [Operation.extendFootprintTtl({ extendTo: ledgers })];
+    const data = new SorobanDataBuilder().setReadOnly(keys).build();
+    const sim = await this.server.simulateTransaction(this.#build(account, operations, { fee: 0, data }));
+    if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
+    const tx = this.#build(await this.#account(source.publicKey()), operations, {
+      fee: Number(sim.minResourceFee),
+      data: sim.transactionData.build(),
+    });
+    tx.sign(source);
+    return this.#submit(tx);
+  }
+
+  /** @param {string} address */
+  #account(address) {
+    return retry(() => this.server.getAccount(address));
+  }
+
+  /** @param {Account} account @param {Op[]} operations @param {{ fee: number, data: any }} [soroban] */
+  #build(account, operations, soroban) {
     const builder = new TransactionBuilder(account, {
-      fee,
+      fee: String(Number(BASE_FEE) * 10 + (soroban?.fee ?? 0)),
       networkPassphrase: this.settings.passphrase,
     });
-    for (const op of operations) builder.addOperation(op);
+    for (const operation of operations) builder.addOperation(operation);
+    if (soroban) builder.setSorobanData(soroban.data);
     return builder.setTimeout(120).build();
   }
 
-  /** @param {Op} operation @param {any} sim @param {Keypair[]} signers */
+  /** @param {Op} operation @param {Simulation} sim @param {Keypair[]} signers */
   async #authorize(operation, sim, signers) {
     const validUntil = sim.latestLedger + 60;
-    const auth = [];
-    for (const entry of sim.result?.auth ?? []) {
-      const { credentials } = entry;
-      const owner =
-        credentials.type === "sorobanCredentialsAddress"
-          ? Address.fromScAddress(credentials.address.address).toString()
-          : null;
-      const signer = signers.find((s) => s.publicKey() === owner);
-      auth.push(
-        signer
-          ? await authorizeEntry(entry, signer, validUntil, this.settings.passphrase)
-          : entry,
-      );
-    }
+    const auth = await Promise.all(
+      (sim.result?.auth ?? []).map((entry) => {
+        const { credentials } = entry;
+        if (credentials.type !== "sorobanCredentialsAddress") return entry;
+        const owner = Address.fromScAddress(credentials.address.address).toString();
+        const signer = signers.find((s) => s.publicKey() === owner);
+        return signer
+          ? authorizeEntry(entry, signer, validUntil, this.settings.passphrase)
+          : entry;
+      }),
+    );
     const func = /** @type {any} */ (operation.body).value.hostFunction;
     return Operation.invokeHostFunction({ func, auth });
   }
 
-  /** @param {any} sim @param {Keypair} source */
+  /** Brings back entries the ledger has archived. @param {any} sim @param {Keypair} source */
   async #restore(sim, source) {
-    const account = await this.server.getAccount(source.publicKey());
-    const tx = new TransactionBuilder(account, {
-      fee: String(Number(BASE_FEE) * 10 + Number(sim.restorePreamble.minResourceFee)),
-      networkPassphrase: this.settings.passphrase,
-    })
-      .setSorobanData(sim.restorePreamble.transactionData.build())
-      .addOperation(Operation.restoreFootprint({}))
-      .setTimeout(120)
-      .build();
+    const { transactionData, minResourceFee } = sim.restorePreamble;
+    const account = await this.#account(source.publicKey());
+    const tx = this.#build(account, [Operation.restoreFootprint({})], {
+      fee: Number(minResourceFee),
+      data: transactionData.build(),
+    });
     tx.sign(source);
     await this.#submit(tx);
   }
 
-  /** @param {import("@stellar/stellar-sdk").Transaction} tx @returns {Promise<Receipt>} */
+  /** @param {Transaction} tx @returns {Promise<Receipt>} */
   async #submit(tx) {
-    let sent = await this.server.sendTransaction(tx);
+    let sent = await retry(() => this.server.sendTransaction(tx));
     for (let i = 0; sent.status === "TRY_AGAIN_LATER" && i < 5; i++) {
       await sleep(2000);
       sent = await this.server.sendTransaction(tx);
     }
     if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
-      throw new Error(`The network did not take the transaction: ${sent.status}`);
+      const why = /** @type {any} */ (sent).errorResult?.result?.type ?? sent.status;
+      throw new Error(`The network did not take the transaction: ${why}`);
     }
-    const done = await this.server.pollTransaction(sent.hash, { attempts: 60 });
-    if (done.status === "NOT_FOUND") throw new Error(`No news of transaction ${sent.hash}`);
+    const { hash } = sent;
+    const done = await this.server.pollTransaction(hash, {
+      attempts: 120,
+      sleepStrategy: () => 500,
+    });
+    if (done.status === "NOT_FOUND") throw new Error(`No news of transaction ${hash}`);
     if (done.status === "FAILED") {
-      const error = new Refused("The transaction was refused on the ledger.", null);
-      throw Object.assign(error, { hash: sent.hash });
+      throw new Refused("The transaction was refused on the ledger.", { hash });
     }
     return {
-      hash: sent.hash,
+      hash,
       ledger: done.ledger,
       returnValue: done.returnValue,
       value: done.returnValue && scValToNative(done.returnValue),
       fee: BigInt(done.resultXdr.feeCharged),
-      instructions: 0,
     };
   }
 }
 
-/** @param {string} error as reported by the simulation */
-function refusal(error) {
-  const code = /Error\(Contract, #(\d+)\)/.exec(error);
-  return new Refused(error, code ? Number(code[1]) : null);
+/** Tries again when the connection fails, not when the answer is no. @template T @param {() => Promise<T>} ask */
+async function retry(ask) {
+  for (let wait = 500; ; wait *= 2) {
+    try {
+      return await ask();
+    } catch (e) {
+      const status = /** @type {any} */ (e)?.response?.status;
+      const connection = e instanceof TypeError || status === 429 || status >= 500;
+      if (!connection || wait > 4000) throw e;
+      await sleep(wait);
+    }
+  }
 }
 
 /** @param {number} ms */

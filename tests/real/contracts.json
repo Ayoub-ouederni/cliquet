@@ -1,0 +1,93 @@
+[
+  {
+    "name": "blend_factory",
+    "what": "Blend, pool factory",
+    "address": "CDV6RX4CGPCOKGTBFS52V3LMWQGZN3LCQTXF5RVPOOCG4XVMHXQ4NTF6",
+    "sha256": "31328050548831f63d2b72e37bcfd0bb7371b7907135755dbe09ed434d755ca9",
+    "bytes": 3230
+  },
+  {
+    "name": "blend_pool",
+    "what": "Blend, lending pool",
+    "address": "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF",
+    "sha256": "a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e",
+    "bytes": 57328
+  },
+  {
+    "name": "cctp_minter",
+    "what": "Circle CCTP, token messenger and minter",
+    "address": "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
+    "sha256": "a04c09f4bf064cfafb7e4e931752de15a216af1d59373bdd9d53908e7d29a9fe",
+    "bytes": 89634
+  },
+  {
+    "name": "cctp_transmitter",
+    "what": "Circle CCTP, message transmitter",
+    "address": "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY",
+    "sha256": "8927f7389410044b35b1d3d0d7d42ea4ed0677dea18cb1bd89be4a980566c614",
+    "bytes": 63488
+  },
+  {
+    "name": "chainlink_proxy",
+    "what": "Chainlink, data feed proxy",
+    "address": "CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4",
+    "sha256": "b64a1ccb7b8e7be002a13b698aecfc7632870c9aa888ddefb400ed9f900f4daa",
+    "bytes": 11884
+  },
+  {
+    "name": "oz_spending",
+    "what": "OpenZeppelin smart account, spending limit policy",
+    "address": "CC3CEYQAP6NPNFIYSWL5MVZRCPJZGWX4XO7WDEJOUVGO2FZX5OONYPA5",
+    "sha256": "9bc17db0a804d6c82231a268c43bac1413650ea92cac0022e0d0a3b66ddc8189",
+    "bytes": 16506
+  },
+  {
+    "name": "oz_threshold",
+    "what": "OpenZeppelin smart account, threshold policy",
+    "address": "CAZ2WFUDXGX265LOEARFEOYYUL6F4BYWXZLGUAWZNJY3MRFPNLSZVS4S",
+    "sha256": "f72a11de6e2d5d2495d98fe61e04cd13544e64156a5a3be83ef8c2e403d14a94",
+    "bytes": 13697
+  },
+  {
+    "name": "pyth",
+    "what": "Pyth, price verifier",
+    "address": "CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52",
+    "sha256": "2cb81d38107d5c1a66c7d01c5a36b394cbcac150bda43898fd9260b33be5e145",
+    "bytes": 7363
+  },
+  {
+    "name": "redstone",
+    "what": "RedStone, multi-feed oracle",
+    "address": "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
+    "sha256": "de6bb8dc10d738de9cb529c392be9d6021a787dcc23054da7e404c1685302c8e",
+    "bytes": 28532
+  },
+  {
+    "name": "reflector",
+    "what": "Reflector, price oracle",
+    "address": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+    "sha256": "25fc306065cbb9b05461db78ec259802cb916053ba5b3ab911b0a72dd1a81439",
+    "bytes": 20417
+  },
+  {
+    "name": "soroswap_factory",
+    "what": "Soroswap, pair factory",
+    "address": "CDP3HMUH6SMS3S7NPGNDJLULCOXXEPSHY4JKUKMBNQMATHDHWXRRJTBY",
+    "sha256": "86285a9234d3f0d687eaf88efe8d5d72172b38c9a86624c9934c0cbf2aff2993",
+    "bytes": 9943
+  },
+  {
+    "name": "soroswap_router",
+    "what": "Soroswap, router",
+    "address": "CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD",
+    "sha256": "4b95bbf9caec2c6e00c786f53c5f392c2fcdb8435ac0a862ab5e0645eb65824c",
+    "bytes": 34199
+  },
+  {
+    "name": "spp_pool",
+    "what": "Stellar Private Payments, pool",
+    "address": "CCVQ542UHTVJ7IMRH4A4X5IPPY5FTOHONQLFXBKRAOTSQBIIBW7RR3ZI",
+    "sha256": "12f113fd0c65d9270b2b0d1f140228ceaa2534fa2f8da595336aa4db96848fa1",
+    "bytes": 43628
+  }
+]

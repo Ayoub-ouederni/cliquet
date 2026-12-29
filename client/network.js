@@ -63,9 +63,9 @@ const ownFault = (code = 0) => code === -32603 || (code <= -32000 && code >= -32
 export class Refused extends Error {
   /**
    * @param {string} message
-   * @param {{ code?: number | null, detail?: string, hash?: string }} [more]
+   * @param {{ code?: number | null, detail?: string, hash?: string, stale?: boolean }} [more]
    */
-  constructor(message, { code = null, detail = message, hash } = {}) {
+  constructor(message, { code = null, detail = message, hash, stale = false } = {}) {
     super(message);
     this.name = "Refused";
     /** The contract's error number, or null if the network itself refused. */
@@ -73,6 +73,8 @@ export class Refused extends Error {
     this.detail = detail;
     /** The transaction, if the refusal was recorded on the ledger. */
     this.hash = hash;
+    /** Whether the contract got new code after the call was prepared. */
+    this.stale = stale;
   }
 }
 
@@ -177,13 +179,16 @@ export class Network {
   }
 
   /**
-   * Simulates, signs, sends, and waits for the result.
+   * Simulates, signs, sends, and waits for the result. A call prepared just
+   * before a patch does not mention the new code, and fails if it arrives just
+   * after. It is then prepared again, once.
    * @param {Op} operation
    * @param {Keypair} source pays the fee
    * @param {Keypair[]} [signers] other accounts whose authorization is needed
+   * @param {boolean} [again] whether this is the second try
    * @returns {Promise<Receipt>}
    */
-  async send(operation, source, signers = []) {
+  async send(operation, source, signers = [], again = false) {
     const payer = source.publicKey();
     let [account, sim] = await Promise.all([this.#account(payer), this.simulate(operation, payer)]);
     if (rpc.Api.isSimulationRestore(sim)) {
@@ -196,7 +201,10 @@ export class Network {
     }
     const tx = rpc.assembleTransaction(this.#build(account, [operation]), sim).build();
     tx.sign(source);
-    return this.#submit(tx);
+    return this.#submit(tx).catch((e) => {
+      if (!(e instanceof Refused && e.stale) || again) throw e;
+      return this.send(operation, source, signers, true);
+    });
   }
 
   /**
@@ -335,8 +343,12 @@ export class Network {
     });
     if (done.status === "NOT_FOUND") throw new Error(`No news of transaction ${hash}`);
     if (done.status === "FAILED") {
-      const code = contractError(done.diagnosticEventsXdr ?? []);
-      throw new Refused("The transaction was refused on the ledger.", { hash, code });
+      const events = done.diagnosticEventsXdr ?? [];
+      const error = firstError(events);
+      const stale = error?.type === "sceStorage" && error.code.name === "scecExceededLimit";
+      throw new Refused("The transaction was refused on the ledger.", {
+        ...{ hash, stale, code: contractError(events) },
+      });
     }
     return {
       hash,
@@ -350,17 +362,22 @@ export class Network {
 }
 
 /**
- * The contract error a failed transaction ended with. The network lists the
- * events of a failure from the first to the last.
+ * The error a failed transaction ended with. The network lists the events of a
+ * failure from the first to the last.
  * @param {import("@stellar/stellar-sdk").xdr.DiagnosticEvent[]} events
  */
-export function contractError(events) {
+function firstError(events) {
   for (const { event } of events) {
     const [kind, error] = /** @type {any} */ (event.body).v0.topics;
-    if (error?.type !== "scvError" || scValToNative(kind) !== "error") continue;
-    return error.error.type === "sceContract" ? Number(error.error.contractCode) : null;
+    if (error?.type === "scvError" && scValToNative(kind) === "error") return error.error;
   }
   return null;
+}
+
+/** Its number, if a contract gave it. @param {import("@stellar/stellar-sdk").xdr.DiagnosticEvent[]} events */
+export function contractError(events) {
+  const error = firstError(events);
+  return error?.type === "sceContract" ? Number(error.contractCode) : null;
 }
 
 /** How long to wait before each new try, in milliseconds. */

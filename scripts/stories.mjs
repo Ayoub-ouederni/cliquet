@@ -13,7 +13,7 @@ import { Bank, LENDING_DOORS, units, WITHDRAW_DOOR } from "../client/bank.js";
 import { Cliquet, Contract, hex, randomBytes, sha256 } from "../client/cliquet.js";
 import { Refused, sleep } from "../client/network.js";
 import { artifact, loadEngine } from "../client/node.js";
-import { cap, CLOSE, distinct } from "../client/rules.js";
+import { cap, capPer, CLOSE, distinct, lengthOf, seconds } from "../client/rules.js";
 import { money, shares } from "../client/signals.js";
 import { Watchman } from "../client/watch.js";
 
@@ -22,7 +22,7 @@ import { Watchman } from "../client/watch.js";
  * @property {import("../client/network.js").Network} net
  * @property {any} deployed
  * @property {(line: string) => void} log
- * @property {number} delay in seconds, for the governance story
+ * @property {number} delay in seconds, for the stories where time passes
  */
 
 const wasm = {
@@ -265,6 +265,50 @@ export async function governance({ net, deployed, log, delay }) {
     thief,
     [debtView(thief), ["deposit_of", { who: thief.publicKey() }]],
   );
+  return story;
+}
+
+/**
+ * A thief who takes everything in one transaction leaves nothing to patch. So
+ * the limit was there before. Its period is short here, to see it empty.
+ * @param {Stage} stage
+ */
+export async function prevention({ net, deployed, log, delay }) {
+  const story = new Story("A limit set the evening before", log);
+  const { bank } = await Bank.create(net, deployed, wasm);
+  const { owner, thief } = bank.people;
+  const period = seconds(3 * delay);
+  await story.ok(
+    `Nothing has happened yet, and the guardian caps lending at 500 XLM per ${lengthOf(period)}`,
+    bank.emergency(await bank.liveCode(), LENDING_DOORS, capPer(units(500), period)),
+  );
+  const loot = (/** @type {number} */ amount) => ({
+    borrower: thief.publicKey(),
+    amount: units(amount),
+  });
+  const tries = (/** @type {string} */ what, /** @type {number} */ amount) =>
+    story.refused(what, "CapReached", bank.vaults[0], "borrow", loot(amount), thief, [
+      debtView(thief),
+    ]);
+  await tries("The thief asks for all 2,500 XLM of a vault, in one transaction", 2_500);
+  await story.ok("They settle for 500", bank.steal(0, units(500)));
+  const since = Date.now();
+  await tries("They ask for 300 more", 300);
+  await story.ok(
+    "A customer borrows 100 XLM from the second vault, as on any other day",
+    bank.vaults[1].send("borrow", { borrower: owner.publicKey(), amount: units(100) }, owner),
+  );
+  await story.ok(
+    "A customer withdraws all 2,500 XLM from the third",
+    bank.withdraw(2, units(2_500)),
+  );
+  await sleep(since + 1000 * (0.75 * period.values[0] + 1) - Date.now());
+  await story.ok(
+    "Later, the count has gone down, and 300 XLM get through",
+    bank.steal(0, units(300)),
+  );
+  const { vaults } = await bank.look();
+  story.check("The robbed vault still holds 1,700 XLM", vaults[0].balance === units(1_700));
   return story;
 }
 

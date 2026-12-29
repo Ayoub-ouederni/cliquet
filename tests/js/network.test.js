@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Keypair, Operation } from "@stellar/stellar-sdk";
-import { LENDING_DOORS } from "../../client/bank.js";
+import { Bank, LENDING_DOORS, units } from "../../client/bank.js";
 import { Cliquet } from "../../client/cliquet.js";
-import { cap } from "../../client/rules.js";
+import { cap, CLOSE } from "../../client/rules.js";
 import { Network } from "../../client/network.js";
 import { artifact, loadEngine } from "../../client/node.js";
 import { PRACTICE_PASSPHRASE, preparePractice } from "../../client/practice.js";
@@ -112,3 +112,31 @@ function padded(code, size) {
   bytes.set([0, ...length, 1, "z".charCodeAt(0)], code.length);
   return bytes;
 }
+
+test("a call that crosses a patch on its way is prepared again", async () => {
+  const { network, deployed } = await preparePractice(artifact);
+  const names = ["cliquet", "cliquet_playground", "demo_vault"];
+  const wasm = Object.fromEntries(names.map((name) => [name, artifact(name)]));
+  const { bank } = await Bank.create(network, deployed, wasm);
+  const { server } = network;
+  const send = server.sendTransaction.bind(server);
+  let sent = 0;
+  /** The next call is on its way when the guardian patches the fleet. */
+  const patchFirst = (rule) => {
+    sent = 0;
+    server.sendTransaction = async (tx) => {
+      server.sendTransaction = (tx) => ((sent += 1), send(tx));
+      await bank.emergency(await bank.liveCode(), LENDING_DOORS, rule);
+      return server.sendTransaction(tx);
+    };
+  };
+  patchFirst(cap(units(500)));
+  await bank.steal(0, units(400));
+  assert.equal(sent, 3, "the patch, the call, and the call again");
+  const { vaults } = await bank.look();
+  assert.equal(vaults[0].balance, units(2_100), "it counted once");
+  assert.equal(vaults[0].left, units(100));
+
+  patchFirst(CLOSE);
+  await assert.rejects(bank.steal(1, units(400)), { message: "DoorClosed" });
+});

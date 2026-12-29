@@ -5,7 +5,7 @@
  */
 import { Bank, inXlm, LENDING_DOORS, units, WITHDRAW_DOOR } from "../../client/bank.js";
 import { hex, sha256 } from "../../client/cliquet.js";
-import { cap, CLOSE } from "../../client/rules.js";
+import { cap, capPer, CLOSE, seconds } from "../../client/rules.js";
 import { Refused, sleep } from "../../client/network.js";
 import { sameBytes } from "../../client/wasm.js";
 import { count, fill, h, short } from "./dom.js";
@@ -44,12 +44,15 @@ const CHAPTERS = [
   { who: "rogue", title: "The guardian goes bad", run: "betrayal" },
   { who: "dog", title: "What changed in the code", run: "comparison" },
   { who: "tortoise", title: "The signers wake up", run: "morning" },
+  { who: "dog", title: "The evening before", run: "prevention" },
   { who: "hen", title: "9 a.m.", run: "recap" },
 ];
 
 export class Story {
   /** Opened in the first chapter. @type {Bank} */
   bank;
+  /** Vault 1 of that bank. The visit ends in another one. @type {string} */
+  robbed;
   /** The code of the vaults before the first patch. @type {Uint8Array} */
   before;
   /** The chapter being played. @type {number} */
@@ -219,7 +222,7 @@ export class Story {
       vaults.map(({ balance, left }) => ({
         balance: inXlm(balance),
         code,
-        left: left === null ? null : inXlm(left),
+        left: left === null ? null : Math.floor(inXlm(left)),
       })),
       DEPOSIT,
     );
@@ -302,6 +305,7 @@ export class Story {
           });
           slip.accept(receipt);
           this.bank = bank;
+          this.robbed = bank.vaults[0].id;
           await this.refresh();
         } catch (e) {
           slip.fail(/** @type {Error} */ (e).message);
@@ -367,7 +371,9 @@ export class Story {
               { href: SOURCE, target: "_blank", rel: "noopener" },
               "an attacker took 717,519 USDC",
             ),
-            " from a pool behind Blend, on Stellar. It took 36 transactions and 53 minutes, and nobody had a button to stop it.",
+            " from a pool behind Blend, on Stellar. It took 36 transactions and 53 minutes, and nobody had a button to stop it. ",
+            h("a", { href: "#august" }, "The file is below"),
+            ".",
           ),
           this.onward("Wake the guardian"),
         );
@@ -833,7 +839,7 @@ export class Story {
     );
     const last = this.move("Send the thief one more time", async () => {
       const outcome = await this.borrow("borrow", 1, LOOT);
-      steps.append(this.onward("Close the case"));
+      steps.append(this.onward("What about a faster thief?"));
       return "refused" in outcome
         ? [
             h("b", {}, outcome.refused.name),
@@ -875,14 +881,124 @@ export class Story {
     if (!this.over) done();
   }
 
+  prevention() {
+    const { scene, network, deployed, wasm, receipts, delay } = this.stage;
+    const limit = 600;
+    const steps = h("div");
+    const open = this.move(
+      `Open it, and allow ${limit} XLM an hour`,
+      async () => {
+        const slip = receipts.open("Bank", "Open another, with 2,500 XLM in each of 3 vaults");
+        try {
+          const { bank, receipt } = await Bank.create(network, deployed, wasm, {
+            delay: BigInt(delay),
+          });
+          slip.accept(receipt);
+          this.bank = bank;
+        } catch (e) {
+          slip.fail(/** @type {Error} */ (e).message);
+          throw e;
+        }
+        scene.reset();
+        scene.clock(1_200);
+        scene.guardian("awake");
+        await this.refresh();
+        scene.look("office");
+        const turning = scene.crank(2);
+        const outcome = await this.patch(
+          `Cap borrow + borrow_to at ${limit} XLM an hour`,
+          await this.bank.liveCode(),
+          LENDING_DOORS,
+          capPer(units(limit), seconds(3_600)),
+        );
+        await turning;
+        if ("refused" in outcome) return `Refused: ${outcome.refused.name}.`;
+        scene.shutters(
+          LENDING_DOORS.map((door) => door.function),
+          0.45,
+        );
+        await this.refresh();
+        scene.say("guardian", "Good night, everyone.");
+        steps.append(empty);
+        return "8 p.m., and nothing is wrong. Each vault may lend 600 XLM, and its count goes down as time passes, all of it in an hour. The guardian can go to bed.";
+      },
+      { main: true },
+    );
+    const empty = this.move("At 3 a.m., take all 2,500 XLM in one transaction", async () => {
+      scene.say(null);
+      scene.guardian("asleep");
+      scene.clock(180);
+      const outcome = await this.borrow("borrow", 0, DEPOSIT);
+      steps.append(settle);
+      if (!("refused" in outcome)) return "The thief got through.";
+      return [
+        h("b", {}, outcome.refused.name),
+        " Nobody woke up, and nobody had to. The money is still there.",
+      ];
+    });
+    const settle = this.move("Settle for 400 XLM", async () => {
+      const outcome = await this.borrow("borrow", 0, 400);
+      steps.append(honest);
+      scene.look("vaults");
+      this.#watchRefill();
+      if ("refused" in outcome) return outcome.refused.name;
+      return `That is the price of a limit: up to ${limit} XLM at once, and twice that over an hour at the very worst. Watch the red plate of vault 1. It gains 10 XLM a minute.`;
+    });
+    const honest = this.move("As a customer, borrow 100 XLM from vault 3", async () => {
+      const { owner } = this.bank.people;
+      scene.look("counter");
+      const outcome = await this.attempt(
+        "Customer",
+        "borrow 100 XLM, vault 3",
+        this.bank.vaults[2],
+        "borrow",
+        { borrower: owner.publicKey(), amount: units(100) },
+        owner,
+        [["debt_of", { who: owner.publicKey() }]],
+      );
+      if ("refused" in outcome) return outcome.refused.name;
+      await Promise.all([scene.money(2, "borrow"), this.refresh()]);
+      scene.henPaid();
+      scene.say("customer", "Same as every day.");
+      steps.append(this.onward("Close the case"));
+      return "Granted. The bank does business all year with this guard on.";
+    });
+    steps.append(open);
+    return [
+      h(
+        "p",
+        {},
+        "Every patch comes after the first theft. A thief who takes everything in a single transaction leaves nothing to patch. Only a limit set in advance stops that one.",
+      ),
+      h(
+        "p",
+        {},
+        "So here is another bank with the same hole, the evening before. Nobody knows about the hole.",
+      ),
+      steps,
+    ];
+  }
+
+  /** Keeps the plates up to date while a limit fills up again. */
+  async #watchRefill() {
+    const { bank, chapter } = this;
+    const here = () => !this.over && this.bank === bank && this.chapter === chapter;
+    for (;;) {
+      await sleep(6_000);
+      if (!here()) return;
+      if (!this.busy) await this.refresh().catch(() => {});
+    }
+  }
+
   recap() {
     const { scene, receipts, network } = this.stage;
     scene.look("bank");
     scene.guardian("asleep");
     scene.signers(true, true);
+    scene.dawn(1);
     scene.clock(540);
     scene.say("customer", "Did I miss anything?");
-    const link = network.link("contract", this.bank.vaults[0].id);
+    const link = network.link("contract", this.robbed);
     const lead = h("p", { className: "lead" });
     const tell = () =>
       fill(

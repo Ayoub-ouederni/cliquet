@@ -82,11 +82,12 @@ If the original then fails, the ledger undoes the counter with the rest.
 - Contracts that show the caller's error to someone else will show an error from 9001 to 9005, which are not in their interface.
 - The counters use one key of the contract's instance storage each, named `_clq` and five digits. A cap per period uses a second one, `_clt` and the same digits.
 - A cap per period lets out twice its total at worst over a stretch as long as the period. It reads the time the contract itself can read, seconds or ledgers.
+- A transaction says in advance which code it will load. One prepared just before a patch and included just after names the old code, so the network fails it, and its fee is spent. It has to be prepared again. Our client does so once, by itself.
 - `Distinct` compares two whole values. Two arguments that mean the same thing without being equal are not caught.
 - An emergency writes the whole code in one transaction, and the network allows 132,096 bytes. A contract of 130,000 bytes has room for one patch, one of 105,000 for all 32. The client says so by name before sending.
 - `Configure` does not check that the protected functions exist. Opening a fleet does.
 - The patched code is not the code that was audited. It is that code plus what `cliquet compare` prints.
-- The bot trusts the node it talks to. It sees the balances of one token, or the worth of a share in a pool with fixed weights. A slow leak under its threshold goes unnoticed, and a theft done in one transaction is over before it looks.
+- The bot trusts the node it talks to. It sees the balances of one token, or the worth of a share in a pool with fixed weights. A slow leak under its threshold goes unnoticed, and a theft done in one transaction is over before it looks. Only a cap that was already there limits that one.
 
 ## How we tried to break it
 

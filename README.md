@@ -6,7 +6,11 @@ In August 2026 an attacker took [717,519 USDC from a pool behind Blend](https://
 
 Cliquet is a third button. One guardian closes a single function of a live contract, caps what it lets out, or refuses the one kind of call that does the damage, in one transaction. The guardian never supplies code. A contract on the ledger takes the code that is running, adds a small guard in front of the function, and installs the result. The guard can refuse a call or pass it on untouched, so a stolen guardian key cannot take money or lock customers in.
 
-We played that theft again on the test network, against the pool's own code, with invented money. The first round took what the first one took in August, 46,372.24 dollars. Our bot saw it during the first round and [patched the pool](https://stellar.expert/explorer/testnet/tx/bfd9ff3221579859c0cfc83d670af09eadfe88a25dea37fb241b8aef1f3f9b62). [The second round was refused](https://stellar.expert/explorer/testnet/tx/3fdfd48a4141a1b7c8237b185f7ee5c46cd9d6c8d7a6de4ac6c1724b44beed92), while customers went on trading and [taking their money out](https://stellar.expert/explorer/testnet/tx/bea773e91bbbad1a1fcba4ce6552d8d3f89cc7ba53c25c10e6a7119c10512e6e).
+We played that theft again on the test network, against the pool's own code, with invented money. The first round took what the first one took in August, 46,372.24 dollars. Our bot saw it during the first round and [patched the pool](https://stellar.expert/explorer/testnet/tx/8d10b483c53e03f8997b94c21f91fc60cf07beef8663d55685b72eb27137191d). [The second round was refused](https://stellar.expert/explorer/testnet/tx/2037e38536bb14f652f22168b3f692280829c081e6f9fee768a870a32c4f1776), while customers went on trading and [taking their money out](https://stellar.expert/explorer/testnet/tx/f34520f4e667bf6a8e1ac2c13a21abfa0725a0ffec0ee1812e1527f036c830ad).
+
+![The night of the August 2026 theft, drawn as a street and a bank. The guardian wakes up 20 minutes after the first theft and drops a gate marked "no dollars for dollars". 241,214 USDC are gone in 6 visits, 476,305 are saved.](docs/images/august.png)
+
+On the page, you choose when the guardian wakes up. The 36 thefts are the real ones, read from the main network. The gate is not: the pool of August had no way to take a patch, and this shows one that had, robbed at the same pace.
 
 _Cliquet_ is French for the pawl of a ratchet, the little part that lets a wheel turn one way only.
 
@@ -30,10 +34,11 @@ Open http://localhost:4103. You get a bank with three vaults of your own on the 
 4. **The guardian, gone bad.** Close withdrawals, slip in other code, put the old code back, lift the patch, raise the cap. Nothing gets through.
 5. **The auditor.** Download the code before and after from the network and compare every byte.
 6. **The signers.** Install the real fix, with two signatures and a delay.
+7. **The evening before.** Set a limit while nothing is wrong, then try to empty a vault in one transaction.
 
 Every move is a real transaction, refusals included, with a link to look it up. No internet, or the test network is down? Choose _Practice, offline_: the engine that runs contracts on Stellar nodes, compiled to WebAssembly, plays the same bank inside your tab.
 
-Below the bank, _Try your contract_ reads any contract of the test network, says whether it can use Cliquet as it is, and builds the patch in front of you.
+Below the bank, _The August 2026 file_ has the 36 transactions of the theft and the slider pictured above. _Try your contract_ reads any contract of the test network, says whether it can use Cliquet as it is, and builds the patch in front of you.
 
 ## On the test network
 
@@ -44,21 +49,22 @@ Below the bank, _Try your contract_ reads any contract of the test network, says
 
 Neither has an administrator, and neither can be upgraded. Some of the transactions we sent:
 
-| What happened                                              | Result                                                                                                                             |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| A guardian caps two functions on three vaults              | [accepted](https://stellar.expert/explorer/testnet/tx/2777fef3c7d75cd3a856a7f407bbef2770f43e775d7c692e4abc9b7ab3fc2370)            |
-| The thief borrows again                                    | [`CapReached`](https://stellar.expert/explorer/testnet/tx/a2cab048a2909ca04dbecab5d72a222fd14e4957f4414aba4eac24ad77ce1f9d)        |
-| A customer withdraws everything                            | [accepted](https://stellar.expert/explorer/testnet/tx/47b661babdb709d0b0f35c43a0afb08002c26ce477a34f8e088b90991cd4e416)            |
-| The guardian tries to close withdrawals                    | [`ProtectedFunction`](https://stellar.expert/explorer/testnet/tx/c0d54a9cc53201137a02b8e5c6ba05dd302f8eefe961571f2c0e0fe11e9c1659) |
-| The guardian supplies code changed by one bit              | [`WrongCode`](https://stellar.expert/explorer/testnet/tx/fa5b4b2a4d883a93373ca3a07dbfe92a7cd2948c5e1d220fb9b09646fbc56782)         |
-| A bot closes the doors, one ledger after a theft           | [accepted](https://stellar.expert/explorer/testnet/tx/08ff5de0d481bb6cb1a75d7c12b0efcd80b5ab31ef4319eb9254403781dd43fd)            |
-| The theft of August 2026 begins again, on our own pool     | [accepted](https://stellar.expert/explorer/testnet/tx/d784a1f1bd087943aba7359b593c51359691be469a9f4fd5d9b0e085b95464a0)            |
-| The bot forbids swapping a token for itself                | [accepted](https://stellar.expert/explorer/testnet/tx/bfd9ff3221579859c0cfc83d670af09eadfe88a25dea37fb241b8aef1f3f9b62)            |
-| The thief starts a second round                            | [`SameArgument`](https://stellar.expert/explorer/testnet/tx/3fdfd48a4141a1b7c8237b185f7ee5c46cd9d6c8d7a6de4ac6c1724b44beed92)      |
-| A vault that never heard of Cliquet joins during an attack | [accepted](https://stellar.expert/explorer/testnet/tx/b7b63b40464aeda9d64f65f54b6a8c0ebb303b6b3c6880fee9b693002d0954b2)            |
-| Circle's bridge code, on our own copy, gets capped         | [accepted](https://stellar.expert/explorer/testnet/tx/8cdf9f9040de3e9a2eccc44c9ed709548f28a4ee2b9de62c9a024f87bef52f29)            |
+| What happened                                                        | Result                                                                                                                             |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| A guardian caps two functions on three vaults                        | [accepted](https://stellar.expert/explorer/testnet/tx/a26edb9cb941ae6c3d6a716d0830378218f509893bc87f8f25ac093e62a8bdd8)            |
+| The thief borrows again                                              | [`CapReached`](https://stellar.expert/explorer/testnet/tx/1f2ce76d48a0ae114e77c1d12414181417ba3f1fda670ac64a1382322a3686c3)        |
+| A customer withdraws everything                                      | [accepted](https://stellar.expert/explorer/testnet/tx/703e723fc16a34cc65073b5417958da0451a59abbb59fc8f679cffdac988cd97)            |
+| The guardian tries to close withdrawals                              | [`ProtectedFunction`](https://stellar.expert/explorer/testnet/tx/e5fe2edf854bd38fb8f29c95334bf3ea221db346860b74197cde7ff778b0e2c1) |
+| The guardian supplies code changed by one bit                        | [`WrongCode`](https://stellar.expert/explorer/testnet/tx/0df15c5047301be68083497e0a9e2850bf07fc7f0bce42b74ed95534513edbff)         |
+| Under a limit set in advance, a thief asks for a whole vault at once | [`CapReached`](https://stellar.expert/explorer/testnet/tx/9e7f73add216591d1ebdd54c598075c0699b8ba8833596f2f8d046301421d6d1)        |
+| A bot closes the doors, one ledger after a theft                     | [accepted](https://stellar.expert/explorer/testnet/tx/bc9b0259eafe6a52bba94167cb94fbd539789e052e72e4ef724d2e8219bb1326)            |
+| The theft of August 2026 begins again, on our own pool               | [accepted](https://stellar.expert/explorer/testnet/tx/3271ee0f7e9739a535c7018a328f037883edc95a177ca97f8280898ee26d322d)            |
+| The bot forbids swapping a token for itself                          | [accepted](https://stellar.expert/explorer/testnet/tx/8d10b483c53e03f8997b94c21f91fc60cf07beef8663d55685b72eb27137191d)            |
+| The thief starts a second round                                      | [`SameArgument`](https://stellar.expert/explorer/testnet/tx/2037e38536bb14f652f22168b3f692280829c081e6f9fee768a870a32c4f1776)      |
+| A vault that never heard of Cliquet joins during an attack           | [accepted](https://stellar.expert/explorer/testnet/tx/a186a8631fa85bfd944bdb298b6adf5177dbfd43c479f8fb276f604cc3b4aef5)            |
+| Circle's bridge code, on our own copy, gets capped                   | [accepted](https://stellar.expert/explorer/testnet/tx/26f85e234e23eda6da3e579e150e04f175312d709001bbe82c0c51d1e9a05dd9)            |
 
-All 53 transactions, in six stories, are in [`deployments/evidence.json`](deployments/evidence.json) and on the page. `npm install`, then `npm run check-evidence`, asks the network about each one: did it happen, and was it refused for the reason we give? (Nodes forget reasons after a week. The outcome stays.)
+All 60 transactions, in seven stories, are in [`deployments/evidence.json`](deployments/evidence.json) and on the page. `npm install`, then `npm run check-evidence`, asks the network about each one: did it happen, and was it refused for the reason we give? (Nodes forget reasons after a week. The outcome stays.)
 
 ## How it works
 
@@ -99,6 +105,8 @@ node bin/cliquet.js drill
 node bin/cliquet.js drill --network practice
 ```
 
+A theft that fits in one transaction is over before any bot looks. For that one, the limit has to be there first. With 500 XLM a minute allowed on our vaults, [a thief who asks for all 2,500 at once is refused](https://stellar.expert/explorer/testnet/tx/9e7f73add216591d1ebdd54c598075c0699b8ba8833596f2f8d046301421d6d1), and [a customer borrows 100](https://stellar.expert/explorer/testnet/tx/1d61bfa8a52d660f34e8319376d3dd46399870539edf82caa7fbfc456c0b2c94) as on any other day.
+
 `node bin/cliquet.js --help` lists the rest: inspect a contract, preview a patch, open a fleet, patch it, rebuild its live code from the public list of guards.
 
 ## What we checked
@@ -112,7 +120,7 @@ node bin/cliquet.js drill --network practice
 - **The compiled files.** At every push, a fresh Linux machine compiles the contracts and the engine again and gets the bytes in `artifacts/`, those of the test network.
 - **The page.** The whole visit, in Chromium and WebKit, on a computer and on a phone.
 
-An emergency costs what it costs to install code. On the test network we paid [4.6 XLM](https://stellar.expert/explorer/testnet/tx/2777fef3c7d75cd3a856a7f407bbef2770f43e775d7c692e4abc9b7ab3fc2370) for our 6.5 KB vault and [9.3 XLM](https://stellar.expert/explorer/testnet/tx/dbfc787675b27dbef1f3ca84f27cf8f8e1b3b086aa85a954ac900b7b44c00370) for Circle's 90 KB bridge, and under 0.1 XLM once the same patched code had been installed before. The main network asks for more, because code must be paid for longer there: 87 XLM for a 57 KB contract, in our simulation.
+An emergency costs what it costs to install code. On the test network we paid [4.6 XLM](https://stellar.expert/explorer/testnet/tx/a26edb9cb941ae6c3d6a716d0830378218f509893bc87f8f25ac093e62a8bdd8) for our 6.5 KB vault and [9.3 XLM](https://stellar.expert/explorer/testnet/tx/dbfc787675b27dbef1f3ca84f27cf8f8e1b3b086aa85a954ac900b7b44c00370) for Circle's 90 KB bridge, and under 0.1 XLM once the same patched code had been installed before. The main network asks for more, because code must be paid for longer there: 87 XLM for a 57 KB contract, in our simulation.
 
 ## Limits
 
@@ -123,6 +131,7 @@ An emergency costs what it costs to install code. On the test network we paid [4
 - **A pause for each function does the same job**, where a team planned one. Cliquet is for the functions nobody planned for, on code that is already audited and live.
 - **A cap per period lets out twice its total at worst**, over any stretch as long as the period: once at the end of a quiet one, and once as it empties.
 - **Caps count raw amounts, for each contract on its own.** Use one cap for one token. Ten contracts capped at 500 can let out 5,000. Amounts of 2^55 units or more are refused.
+- **A call on its way when the patch lands fails, once.** It names the old code, so it has to be prepared again. Our client does that by itself.
 - **Large contracts have less room.** A transaction can write 132,096 bytes, and an emergency writes the whole code. Up to 105,000 bytes of code, all 32 patches a fleet can hold fit. At 120,000 bytes about 15 do, and at 130,000 one.
 - **A stolen guardian key is a nuisance.** It can close every door you did not protect, and stack up to 32 patches. If closing `repay` or `liquidate` would hurt your customers, protect them too.
 - **The signers keep full power, after the delay.** So does your contract's own `upgrade` key, until a guardian closes that door as well.
@@ -136,7 +145,7 @@ An emergency costs what it costs to install code. On the test network we paid [4
 - We tested the published code of Circle and Comet on our own copies, with tokens we made up. None of the teams named here is involved in this project.
 - The thief of August did each round in a single transaction. Ours does the same six calls one by one, so the bot could step in during the first round. In August it could only have done so after it. We publish no contract that does a round in one go.
 - Nobody has audited Cliquet. It runs on the test network only, and should stay there until someone has.
-- The bot has one simple rule, a drop within a time window. A thief patient enough to stay under it is not noticed, and one who takes everything in a single transaction is gone before it looks.
+- The bot has one simple rule, a drop within a time window. A thief patient enough to stay under it is not noticed, and one who takes everything in a single transaction is gone before it looks. Only a limit set in advance holds that one.
 - The proof covers the guards, not the rest of the contract. It takes for granted what the host does: it undoes everything when a call fails, and its clock does not go back.
 
 ## Neighbours

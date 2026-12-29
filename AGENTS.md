@@ -45,12 +45,13 @@ npm run check-evidence                   # asks the test network about our trans
 | `bin/`                                 | The command line.                                                                                                                                            |
 | `web/`                                 | The page. Sources in `web/src` and `web/styles`, result in `web/dist`.                                                                                       |
 | `scripts/stories.mjs`                  | Every claim, as a story that runs on the test network (evidence) and on the practice one (tests).                                                            |
+| `scripts/august.mjs`                   | Reads the 36 transactions of the August theft from the main network, read-only, into `deployments/august-2026.json`.                                         |
 | `artifacts/`, `deployments/`           | Compiled files with their checksums, contract addresses, evidence.                                                                                           |
 
 ## Change it
 
 - After a change in `client/` or `web/`: `npm run build:web`. A test fails if `web/dist` is out of date.
-- After a change in `contracts/` or `crates/`: `npm run build:contracts` (Rust 1.101.0 and stellar-cli 30.1.0), then `npm run deploy` to put it on the test network, then `npm run evidence` to replay the stories there. A test fails until the README links to the new addresses and transactions.
+- After a change in `contracts/` or `crates/`: `npm run build:contracts` (Rust 1.101.0 and stellar-cli 30.1.0), then `npm run deploy` to put it on the test network, then `npm run evidence` to replay the stories there. That also updates the transactions the README links to. A test fails until the README has the new addresses.
 - The test network forgets contracts nobody uses. `deployments/testnet.json` says until which ledger ours are paid for; `npm run deploy` starts over.
 - Format with `npx prettier --write .` and `cargo fmt`.
 

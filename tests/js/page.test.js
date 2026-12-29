@@ -35,6 +35,11 @@ const VISIT = [
   ["Install it right now", "TooEarly"],
   ["Install the repaired code"],
   ["Send the thief one more time", "DepositBacksDebt"],
+  ["What about a faster thief?"],
+  ["Open it, and allow 600 XLM an hour"],
+  ["At 3 a.m., take all 2,500 XLM in one transaction", "CapReached"],
+  ["Settle for 400 XLM"],
+  ["As a customer, borrow 100 XLM from vault 3"],
   ["Close the case"],
 ];
 
@@ -95,12 +100,12 @@ describe("the visit", { concurrency: true }, () => {
             assert.match(sheet, /4 guards added/);
           }
         }
-        await page.getByText("You sent 19 transactions, and 10 of them were refused.").waitFor();
+        await page.getByText("You sent 24 transactions, and 11 of them were refused.").waitFor();
         await page.waitForFunction(() => {
           const proofs = [...document.querySelectorAll(".receipt .proof")];
           return proofs.every((proof) => /^[0-9a-f]{6}…/.test(proof.textContent ?? ""));
         });
-        assert.equal(await page.locator(".receipt").count(), 19);
+        assert.equal(await page.locator(".receipt").count(), 24);
         assert.deepEqual(troubles, []);
         if (NETWORK === "practice") assert.deepEqual(outside, [], "practice needs no internet");
       } finally {

@@ -103,8 +103,9 @@
             <span class="face" data-face="dog"></span>
             <h3>The guardian picks a door</h3>
             <p>
-              They send the code the contract runs now, the functions to guard, and a rule: close,
-              or cap the total. There is nothing else to send. New code is not an option.
+              They send the code the contract runs now, the functions to guard, and one of five
+              rules, such as “closed” or “500 an hour at most”. There is nothing else to send. New
+              code is not an option.
             </p>
           </article>
           <article>
@@ -186,8 +187,14 @@
           </dd>
           <dt>Would it have protected Blend?</dt>
           <dd>
-            Not as Blend is written. Its <code>submit</code> function both lends and pays customers
-            back, so closing it would trap them. Cliquet needs a separate way out.
+            Not the pools that are live: nobody can change their code. In a pool opened from a
+            fleet, closing <code>submit</code> would trap customers, because it also pays them back,
+            but a guard can refuse its loans alone.
+          </dd>
+          <dt>And a theft done in one transaction?</dt>
+          <dd>
+            It is over before anyone can react, bot or human. Only a limit that was already there
+            holds it, like the one you set in “The evening before”.
           </dd>
           <dt>What does the cap count?</dt>
           <dd>

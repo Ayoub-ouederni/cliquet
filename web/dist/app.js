@@ -38,8 +38,8 @@ ${r} */
   i64.or
   i64.const 2
   call {put}
-  drop`,B3=`
-  i64.const {counter}
+  drop`,B3=t=>`
+  i64.const {${t}}
   i64.const 2
   call {has}
   i64.const 1
@@ -51,7 +51,7 @@ ${r} */
   i64.shr_s`,X3=(t,e)=>`${P3}
   call {${t}}
   local.set {local1}
-  ${B3}
+  ${B3("since")}
   if
     local.get {local1}
     i64.const ${e}
@@ -101,7 +101,7 @@ ${r} */
       local.get {arg}
       i64.const 8
       i64.shr_s
-      ${B3}
+      ${B3("counter")}
       if (result i64)
         ${V3}
       else

@@ -130,8 +130,10 @@ fn cap_per(
     code.call(clock);
     code.set(now);
 
-    // Without a counter, or after a whole period, the level stays at zero.
-    store.exists(&mut code, key);
+    // Without a counter, or after a whole period, the level stays at zero. The
+    // time tells whether there is one: a contract that comes from another fleet
+    // may bring the counter of a cap without a period.
+    store.exists(&mut code, since);
     code.when();
     code.get(now);
     code.constant(shift);

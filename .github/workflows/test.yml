@@ -57,6 +57,19 @@ jobs:
       - run: cargo clippy --release --all-targets --locked -- -D warnings
       - run: cargo test --release --locked -- --include-ignored
 
+  proof:
+    name: Every guard is proved, from its bytes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: Swatinem/rust-cache@v2
+      - run: pip install --require-hashes --requirement proof/requirements.txt
+      - run: npm run prove
+
   artifacts:
     name: The compiled contracts come from these sources
     runs-on: ubuntu-latest

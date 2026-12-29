@@ -75,6 +75,27 @@ fn a_cap_per_period_fills_up_again_with_time() {
     assert_eq!(borrow(1), reached);
 }
 
+/// Guards are numbered in each fleet, so a contract that comes from another one
+/// can bring a counter with the same name, from a cap without a period.
+#[test]
+fn an_old_counter_does_not_block_a_cap_per_period() {
+    let bank = Bank::new(1);
+    let (vault, original) = (&bank.vaults[0], artifact("demo_vault"));
+    let run = |rule| {
+        let door = cliquet_patch::Door { name: b"borrow", arg: 1 };
+        let code = patch_offline(&original, &[door], rule).unwrap();
+        let hash = bank.env.deployer().upload_contract_wasm(code.as_slice());
+        call(&bank.env, vault, "upgrade", vec![&bank.env, hash.to_val()]).unwrap();
+    };
+    let borrow = |n| bank.call(vault, "borrow", &bank.thief, n);
+    run(cliquet_patch::Rule::Cap { total: 900, counter: 0 });
+    borrow(900).unwrap();
+    let period = cliquet_patch::Period::Seconds(60);
+    run(cliquet_patch::Rule::CapPer { total: 100, period, counter: 0 });
+    borrow(100).unwrap();
+    assert_eq!(borrow(1), Err(Refusal::Contract(ERR_CAP_REACHED)));
+}
+
 #[test]
 fn doors_of_one_patch_share_one_counter() {
     let bank = Bank::new(1);

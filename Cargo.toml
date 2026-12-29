@@ -8,6 +8,7 @@ members = [
     "crates/local-network",
     "crates/patch",
     "crates/patch-web",
+    "proof",
     "tests",
 ]
 

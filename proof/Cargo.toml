@@ -1,0 +1,15 @@
+[package]
+name = "cliquet-proof"
+description = "Writes every shape of guard, for the proof to read back."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "guards"
+path = "guards.rs"
+
+[dependencies]
+cliquet-patch = { workspace = true }
+wat = "1"

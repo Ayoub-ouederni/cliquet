@@ -161,8 +161,9 @@ const UNDER_THE_CAP = `
   i64.const 2
   call {put}
   drop`;
-const IF_COUNTED = `
-  i64.const {counter}
+/** @param {"counter" | "since"} entry */
+const exists = (entry) => `
+  i64.const {${entry}}
   i64.const 2
   call {has}
   i64.const 1
@@ -178,7 +179,7 @@ const COUNTED = `
 const refilling = (clock, shift) => `${READABLE_AMOUNT}
   call {${clock}}
   local.set {local1}
-  ${IF_COUNTED}
+  ${exists("since")}
   if
     local.get {local1}
     i64.const ${shift}
@@ -256,7 +257,7 @@ const SHAPES = [
       local.get {arg}
       i64.const 8
       i64.shr_s
-      ${IF_COUNTED}
+      ${exists("counter")}
       if (result i64)
         ${COUNTED}
       else

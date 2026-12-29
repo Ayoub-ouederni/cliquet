@@ -362,6 +362,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cliquet-proof"
+version = "0.1.0"
+dependencies = [
+ "cliquet-patch",
+ "wat",
+]
+
+[[package]]
 name = "cliquet-tests"
 version = "0.1.0"
 dependencies = [

@@ -1,12 +1,20 @@
 // The claims of the README, as stories that play out on a network. They run on
 // the public test network to produce evidence, and on the practice network as
 // tests. A story stops at the first surprise.
-import { Address, Asset, Keypair, nativeToScVal, Operation } from "@stellar/stellar-sdk";
+import {
+  Address,
+  Asset,
+  Keypair,
+  nativeToScVal,
+  Operation,
+  scValToNative,
+} from "@stellar/stellar-sdk";
 import { Bank, LENDING_DOORS, units, WITHDRAW_DOOR } from "../client/bank.js";
 import { Cliquet, Contract, hex, randomBytes, sha256 } from "../client/cliquet.js";
-import { cap, CLOSE } from "../client/rules.js";
 import { Refused, sleep } from "../client/network.js";
 import { artifact, loadEngine } from "../client/node.js";
+import { cap, CLOSE, distinct } from "../client/rules.js";
+import { money, shares } from "../client/signals.js";
 import { Watchman } from "../client/watch.js";
 
 /**
@@ -322,8 +330,7 @@ export async function watchman({ net, deployed, log, pace = 0, every = 1000 }) {
   const orders = {
     tag,
     vaults: bank.vaults.map((v) => v.id),
-    token: deployed.token,
-    drop: 0.1,
+    signals: [money({ token: deployed.token, drop: 0.1 })],
     window: 300,
     doors: LENDING_DOORS,
     rule: CLOSE,
@@ -385,6 +392,305 @@ export async function watchman({ net, deployed, log, pace = 0, every = 1000 }) {
     const { guards } = await cliquet.read("fleet", { tag });
     story.check("The bot sees that money leave too, and adds nothing", guards.length === 1);
     return Object.assign(story, { reaction: { ledgers, seconds, thefts: thefts.length } });
+  } finally {
+    watch.abort();
+  }
+}
+
+/** What the pool held when the theft of August 2026 began. */
+const AUGUST = { blnd: 738_813_777_000_000n, usdc: 7_782_309_517_248n };
+const DOLLAR = 10_000_000n;
+
+/** A pool that runs Comet, the code robbed in August 2026, and someone who uses it. */
+class Pool extends Contract {
+  /**
+   * @param {import("../client/network.js").Network} net @param {string} id
+   * @param {Uint8Array} code @param {{ blnd: string, usdc: string }} tokens
+   */
+  constructor(net, id, code, tokens) {
+    super(net, id, code);
+    this.tokens = tokens;
+  }
+
+  /** @param {"blnd" | "usdc"} from @param {"blnd" | "usdc"} to @param {bigint} amount @param {Keypair} user */
+  swapArgs(from, to, amount, user) {
+    return {
+      token_in: this.tokens[from],
+      token_amount_in: amount,
+      token_out: this.tokens[to],
+      min_amount_out: 0n,
+      max_price: 1n << 120n,
+      user: user.publicKey(),
+    };
+  }
+
+  /** @param {"blnd" | "usdc"} from @param {"blnd" | "usdc"} to @param {bigint} amount @param {Keypair} user */
+  swap(from, to, amount, user) {
+    return this.send("swap_exact_amount_in", this.swapArgs(from, to, amount, user), user);
+  }
+
+  /** Buys shares with dollars only. @param {bigint} amount @param {Keypair} user */
+  join(amount, user) {
+    const args = { token_in: this.tokens.usdc, token_amount_in: amount, min_pool_amount_out: 0n };
+    return this.send("dep_tokn_amt_in_get_lp_tokns_out", { ...args, user: user.publicKey() }, user);
+  }
+
+  /** Gives shares back, for some of each token. @param {bigint} amount @param {Keypair} user */
+  leave(amount, user) {
+    const args = { pool_amount_in: amount, min_amounts_out: [0n, 0n], user: user.publicKey() };
+    return this.send("exit_pool", args, user);
+  }
+
+  /** A third of the dollars in the books, the most a single step can move. */
+  async third() {
+    return (await this.read("get_balance", { token: this.tokens.usdc })) / 3n;
+  }
+
+  /** @param {string} token @param {Keypair} owner */
+  async held(token, owner) {
+    const args = [nativeToScVal(owner.publicKey(), { type: "address" })];
+    const ask = Operation.invokeContractFunction({ contract: token, function: "balance", args });
+    const { result } = /** @type {any} */ (await this.network.simulate(ask));
+    return BigInt(scValToNative(result.retval));
+  }
+}
+
+/**
+ * Two pools from one fleet, with the code robbed in August 2026 and money
+ * invented for the occasion: as much as there was that day in each.
+ * @param {Stage} stage @param {Uint8Array} code
+ */
+export async function openPools({ net, deployed }, code) {
+  const cliquet = new Cliquet(net, deployed.cliquet.contract, wasm.cliquet);
+  const people = Array.from({ length: 6 }, () => Keypair.random());
+  await Promise.all(people.map((key) => net.fund(key.publicKey())));
+  const [team, bot, thief, customer, ...banks] = people;
+  const purses = /** @type {[Keypair, number[]][]} */ ([
+    [team, [160_000_000, 1_700_000]],
+    [thief, [0, 530_000]],
+    [customer, [0, 20_000]],
+  ]);
+  const address = (/** @type {Keypair} */ who) =>
+    nativeToScVal(who.publicKey(), { type: "address" });
+  // Each token has its own bank, which prints as much as it likes.
+  const tokens = banks.map(async (bank, i) => {
+    const asset = new Asset(["PLAYBLND", "PLAYUSD"][i], bank.publicKey());
+    const contract = asset.contractId(net.settings.passphrase);
+    const call = (/** @type {string} */ fn, /** @type {any[]} */ args) =>
+      net.send(Operation.invokeContractFunction({ contract, function: fn, args }), bank);
+    await net.send(Operation.createStellarAssetContract({ asset }), bank);
+    return { contract, call };
+  });
+  const [blnd, usdc] = (await Promise.all(tokens)).map(({ contract }) => contract);
+  const print = async () => {
+    // One account sends one transaction at a time.
+    await Promise.all(
+      purses.map(async ([who]) => {
+        for (const contract of [blnd, usdc]) {
+          const trust = { contract, function: "trust", args: [address(who)] };
+          await net.send(Operation.invokeContractFunction(trust), who);
+        }
+      }),
+    );
+    await Promise.all(
+      tokens.map(async (token, i) => {
+        const { call } = await token;
+        for (const [who, amounts] of purses) {
+          const amount = nativeToScVal(BigInt(amounts[i]) * DOLLAR, { type: "i128" });
+          await call("mint", [address(who), amount]);
+        }
+      }),
+    );
+  };
+  const config = {
+    guardians: [bot.publicKey()],
+    signers: [team.publicKey()],
+    threshold: 1,
+    delay: 0n,
+    protected: ["exit_pool"],
+    keep_alive: 17_280,
+  };
+  await net.send(Operation.uploadContractWasm({ wasm: code }), team);
+  await print();
+  const opened = await cliquet.open(team, "pools", code, config);
+  const tag = opened.value;
+  const pools = [];
+  for (let i = 0; i < 2; i++) {
+    const { value: id } = await net.send(cliquet.deployMember(team.publicKey(), tag, []), team);
+    const pool = new Pool(net, id, code, { blnd, usdc });
+    const filled = await pool.send(
+      "init",
+      {
+        controller: team.publicKey(),
+        tokens: [blnd, usdc],
+        weights: [8_000_000n, 2_000_000n],
+        balances: [AUGUST.blnd, AUGUST.usdc],
+        swap_fee: 30_000n,
+      },
+      team,
+    );
+    pools.push({ pool, filled });
+  }
+  return { cliquet, tag, opened, pools, team, bot, thief, customer };
+}
+
+/**
+ * One of the 36 transactions of August 2026, step by step.
+ * @param {Pool} pool @param {Keypair} thief @param {number} [pace] milliseconds between two steps
+ */
+export async function rob(pool, thief, pace = 0) {
+  const { usdc, blnd } = pool.tokens;
+  /** @type {{ step: string, receipt: import("../client/network.js").Receipt }[]} */
+  const round = [];
+  const next = async (/** @type {string} */ step, /** @type {Promise<any>} */ call) => {
+    round.push({ step, receipt: await call });
+    await sleep(pace);
+  };
+  const third = await pool.third();
+  await next(
+    `The thief swaps ${count(Number(third / DOLLAR))} dollars for dollars, and the pool’s books forget them`,
+    pool.swap("usdc", "usdc", third, thief),
+  );
+  await next("They buy shares, too cheap now", pool.join(await pool.third(), thief));
+  await next("And again", pool.join(await pool.third(), thief));
+  await next("They have the books corrected", pool.send("gulp", { t: usdc }, thief));
+  await next(
+    "They give the shares back, for more than they paid",
+    pool.leave(await pool.held(pool.id, thief), thief),
+  );
+  await next(
+    "They change what they got into dollars",
+    pool.swap("blnd", "usdc", await pool.held(blnd, thief), thief),
+  );
+  return round;
+}
+
+/** The two functions that swap, and the argument that must not be the other token. */
+export const SWAP_DOORS = ["swap_exact_amount_in", "swap_exact_amount_out"].map((name) => ({
+  function: name,
+  arg: 0,
+}));
+
+/**
+ * The theft of August 2026 on our own pool, with invented money, until the bot
+ * stops it. The real thief did each round in one transaction. Here every step
+ * is a call of its own.
+ * @param {Stage & { pace?: number, every?: number }} stage
+ * @param {(name: string) => Uint8Array} real code from `tests/real`
+ */
+export async function august({ net, deployed, log, pace = 0, every = 1000 }, real) {
+  const story = new Story("The theft of August 2026, on our own pool", log);
+  const code = real("comet");
+  const open = await openPools({ net, deployed, log, delay: 0 }, code);
+  const { cliquet, tag, team, bot, thief, customer } = open;
+  const [robbed, sister] = open.pools.map(({ pool }) => pool);
+  const { usdc, blnd } = robbed.tokens;
+  await story.ok(
+    "A fleet opens with the exact code robbed in August",
+    Promise.resolve(open.opened),
+  );
+  await story.ok(
+    "A pool opens with what was in the real one: 73,881,377.70 BLND and 778,230.95 dollars, all invented",
+    Promise.resolve(open.pools[0].filled),
+  );
+
+  const signal = shares({
+    weights: { [blnd]: 80, [usdc]: 20 },
+    supply: "get_total_supply",
+    drop: 0.005,
+  });
+  const orders = {
+    tag,
+    vaults: [robbed.id, sister.id],
+    signals: [signal],
+    window: 300,
+    doors: SWAP_DOORS,
+    rule: distinct(2),
+  };
+  const watchman = new Watchman(cliquet, bot, orders);
+  await watchman.rehearse();
+  const troubles = [];
+  /** @type {{ alarm: import("../client/watch.js").Alarm, receipt: import("../client/network.js").Receipt }[]} */
+  const patches = [];
+  const watch = new AbortController();
+  watchman.run({
+    signal: watch.signal,
+    every,
+    onPatch: (alarm, receipt) => patches.push({ alarm, receipt }),
+    onTrouble: (e) => troubles.push(e),
+  });
+  try {
+    // Honest customers first, in the pool next door.
+    await story.ok(
+      "A customer trades 10,000 dollars in a second pool of the fleet",
+      sister.swap("usdc", "blnd", 10_000n * DOLLAR, customer),
+    );
+    await sister.join(5_000n * DOLLAR, customer);
+    await sister.leave(await sister.held(sister.id, customer), customer);
+    await sleep(3 * every);
+    story.check("The bot sees money come and go, and does nothing", patches.length === 0);
+
+    const purse = await robbed.held(usdc, thief);
+    const round = await rob(robbed, thief, pace);
+    const gained = Number((await robbed.held(usdc, thief)) - purse) / Number(DOLLAR);
+    for (const { step, receipt } of round) await story.ok(step, Promise.resolve(receipt));
+    const said = gained.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    story.check(
+      `That round took ${said} dollars. The first one of August took 46,372.24`,
+      Math.abs(gained - 46_372.24) < 0.01,
+    );
+
+    const giveUp = Date.now() + 60_000;
+    while (patches.length === 0 && Date.now() < giveUp) await sleep(100);
+    if (patches.length === 0) throw new Error(`The bot did nothing. ${troubles.join(" ")}`);
+    const [{ alarm, receipt }] = patches;
+    if (alarm.vault !== robbed.id) throw new Error(`The alarm rang for ${alarm.vault}.`);
+    const seconds = receipt.closedAt - round[1].receipt.closedAt;
+    const soon = seconds > 1 ? `, ${seconds} seconds after the first cheap shares` : "";
+    await story.ok(
+      `The bot sees that the pool ${alarm.what}, and forbids swapping a token for itself in both pools${soon}`,
+      Promise.resolve(receipt),
+    );
+    const predicted = engine.patch(code, SWAP_DOORS, distinct(2), 0);
+    const codes = await Promise.all([robbed, sister].map(({ id }) => net.codeOf(id)));
+    story.check(
+      `Both pools run the bytes predicted before sending, ${predicted.length - code.length} more than before`,
+      codes.every((live) => same(live, predicted)),
+    );
+
+    // The second round never starts, in either pool.
+    for (const [pool, where] of /** @type {[Pool, string][]} */ ([
+      [robbed, "The thief starts a second round"],
+      [sister, "They try the second pool"],
+    ])) {
+      await story.refused(
+        where,
+        "SameArgument",
+        pool,
+        "swap_exact_amount_in",
+        pool.swapArgs("usdc", "usdc", await pool.third(), thief),
+        thief,
+        [
+          ["get_balance", { token: usdc }],
+          ["get_spot_price", { token_in: usdc, token_out: blnd }],
+        ],
+      );
+    }
+    // Everyone else carries on, in the robbed pool too.
+    await story.ok(
+      "A customer trades 1,000 dollars in the robbed pool",
+      robbed.swap("usdc", "blnd", 1_000n * DOLLAR, customer),
+    );
+    await story.ok(
+      "And trades back",
+      robbed.swap("blnd", "usdc", await robbed.held(blnd, customer), customer),
+    );
+    const mine = await robbed.held(robbed.id, team);
+    await story.ok("The saver takes out half of their shares", robbed.leave(mine / 2n, team));
+    await sleep(3 * every);
+    const { guards } = await cliquet.read("fleet", { tag });
+    story.check("The bot adds nothing more", guards.length === 1 && patches.length === 1);
+    return story;
   } finally {
     watch.abort();
   }

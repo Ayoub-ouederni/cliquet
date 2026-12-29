@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { Network, TESTNET } from "../client/network.js";
 import { deployment } from "../client/node.js";
-import { adoption, circle, emergency, governance, watchman } from "./stories.mjs";
+import { adoption, august, circle, emergency, governance, watchman } from "./stories.mjs";
 
 const deployed = deployment("testnet");
 const stage = { net: new Network(TESTNET), deployed, log: console.log, delay: 20 };
@@ -17,6 +17,7 @@ const stories = await Promise.all([
   governance(stage),
   adoption(stage),
   circle(stage, real),
+  august(stage, real),
 ]);
 
 // How fast is the bot? The same attack again and again, a few at a time so as

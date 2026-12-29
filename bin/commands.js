@@ -24,6 +24,7 @@ import {
   seconds,
   without,
 } from "../client/rules.js";
+import { money, shares } from "../client/signals.js";
 import { verify } from "../client/verify.js";
 import { compare } from "../client/wasm.js";
 import { Watchman } from "../client/watch.js";
@@ -113,6 +114,23 @@ function ruleFrom(options, all, names) {
     rule = without(field, Number(value));
   }
   return { rule, doors: names.map((name) => door(all, name, rule)) };
+}
+
+/**
+ * What the bot looks at: the worth of a share if the tokens have weights, and
+ * the money in the vaults otherwise.
+ * @param {Record<string, any>} options @param {string} xlm
+ */
+function signalsFrom({ weight, supply, token, drop }, xlm) {
+  if (!weight) return [money({ token: token ?? xlm, drop: Number(drop ?? 10) / 100 })];
+  const weights = Object.fromEntries(
+    weight.map((/** @type {string} */ text) => {
+      const [, of, number] = /^(C[A-Z2-7]{55})=(\d+(?:\.\d+)?)$/.exec(text) ?? [];
+      if (!of) throw new Error(`--weight takes a token and a number, as in C...=80, not ${text}.`);
+      return [of, Number(number)];
+    }),
+  );
+  return [shares({ weights, supply, drop: Number(drop ?? 0.5) / 100 })];
 }
 
 /** @param {Context} context @param {string} tag @param {string[]} names @param {Record<string, any>} rules */
@@ -365,8 +383,7 @@ export const COMMANDS = {
     const bot = new Watchman(cliquet, key(), {
       tag,
       vaults: /** @type {any} */ (vaults),
-      token: options.token ?? deployed.token,
-      drop: Number(options.drop) / 100,
+      signals: signalsFrom(options, deployed.token),
       window: Number(options.window),
       doors,
       rule,
@@ -389,12 +406,10 @@ export const COMMANDS = {
     };
     await bot.run({
       signal: stop.signal,
-      onPatch: ({ vault, peak, held }, { hash }) => {
+      onPatch: ({ vault, what }, { hash }) => {
         const where = vault ?? "The vaults together";
-        const what = describe(rule, bot.orders.doors);
-        alert(
-          `${where} went from ${count(peak)} to ${count(held)}. Patched ${tag}: ${what}. Transaction ${hash}`,
-        );
+        const patched = describe(rule, bot.orders.doors);
+        alert(`${where} ${what}. Patched ${tag}: ${patched}. Transaction ${hash}`);
       },
       onTrouble: (e) => say(`${clock()} ${e.message}`),
     });

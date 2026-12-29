@@ -10,7 +10,7 @@ The commands below need Node 22.12 or later, `npm install`, and the secret key o
 node bin/cliquet.js inspect <address or .wasm>
 ```
 
-It says whether the contract can join as it is, and which functions can be closed or capped. Three things to check yourself:
+It says whether the contract can join as it is, and which rules fit each of its functions. Three things to check yourself:
 
 - **Is there a separate way out for customers?** If one function both lends and pays back, closing it traps people. Split it first.
 - **Which functions let money out?** List them all. `borrow` and `borrow_to` lead to the same room, and a guard only covers the doors it is given.
@@ -92,9 +92,22 @@ It prints the guards, instruction by instruction, and the hash the network will 
 ```sh
 node bin/cliquet.js close <fleet> borrow borrow_to --vault <contract>
 node bin/cliquet.js cap <fleet> 5000000000 borrow borrow_to --vault <contract>
+node bin/cliquet.js cap <fleet> 5000000000 borrow borrow_to --per 1d --vault <contract>
+node bin/cliquet.js distinct <fleet> swap:token_in:token_out --vault <contract>
+node bin/cliquet.js without <fleet> request_type=4 submit --vault <contract>
 ```
 
-Close if you do not know what is going on. Cap if honest customers need the function and you can bear to lose the total. Amounts are in the smallest unit of the token: 5000000000 is 500 XLM. The count starts from zero with each patch, on each contract, and does not go down when customers pay back.
+| Rule       | When                                                                                           | What it needs from your contract                      |
+| ---------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `close`    | You do not know what is going on.                                                              | Nothing                                               |
+| `cap`      | Honest customers need the function, and you can bear to lose the total.                        | An amount among the arguments, and storage            |
+| `--per 1d` | The same, for days or for good. See below.                                                     | The same, and it reads the time or the ledger number  |
+| `distinct` | The hole opens when two arguments are the same, such as a token swapped for itself.            | It compares two values somewhere, as most code does   |
+| `without`  | One function does everything, from a list of requests, and only one kind of request is unsafe. | A list of structs, with a field that holds the number |
+
+A guard can only call what the contract already calls, which is where the last column comes from. `inspect` tells you which rules fit.
+
+Amounts are in the smallest unit of the token: 5000000000 is 500 XLM. The count starts from zero with each patch, on each contract, and does not go down when customers pay back. With `--per`, it goes down as time passes, by the whole total over the period. At most the total gets out at once, and at most twice the total over any stretch as long as the period.
 
 `--vault` is optional, and worth it: the call then fails unless that contract really ends up on the patched code, and its rent is paid.
 
@@ -106,6 +119,16 @@ node bin/cliquet.js watch <fleet> borrow borrow_to --vault <contract> --vault <c
 ```
 
 It patches when a vault, or all of them together, loses more than 10% within 300 seconds, then posts a message to the webhook. Before going on guard it simulates the whole emergency, so that a wrong key, a protected function or an empty account shows up now. It looks at one token, and forgets the past when it restarts.
+
+**For a pool people trade with**, money comes and goes all day, and that signal would ring for nothing. Give the weights of its tokens instead, and the function that says how many shares there are:
+
+```sh
+node bin/cliquet.js watch <fleet> swap_exact_amount_in:token_in:token_out \
+  swap_exact_amount_out:token_in:token_out --distinct --vault <pool> \
+  --weight <token>=80 --weight <other token>=20 --supply get_total_supply
+```
+
+The bot then follows what one share is worth: the balances the tokens themselves report, each to the power of its weight, over the number of shares. Honest trades, deposits and withdrawals never lower it, whatever their size. It patches when a share loses 0.5% (`--drop`). This formula is for pools with fixed weights, two equal weights included.
 
 ## 8. The morning after
 

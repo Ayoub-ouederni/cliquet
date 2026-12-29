@@ -40,9 +40,12 @@ Decide (with the key of an account in CLIQUET_SECRET)
   approve | execute | cancel <fleet> <proposal>
 
 Guard
-  watch <fleet> <function>...         patch by itself when money leaves too fast;
-                                      --vault (repeat it), --drop 10, --window 300, --cap,
-                                      --per, --distinct, --without, --token, --webhook
+  watch <fleet> <function>...         patch by itself when more than --drop 10 % of the
+                                      money leaves within --window 300 seconds, or, for a
+                                      pool, when a share loses 0.5 % of its worth;
+                                      --vault (repeat it), --token, --weight <token>=80 (one
+                                      for each token of the pool), --supply total_supply,
+                                      --cap, --per, --distinct, --without, --webhook
 
 A <contract> is an address (C...) or a .wasm file. Totals are in the smallest
 unit of the token. A capped function counts its argument called "amount", or the
@@ -66,7 +69,9 @@ const OPTIONS = /** @type {const} */ ({
   config: { type: "string" },
   vault: { type: "string", multiple: true },
   token: { type: "string" },
-  drop: { type: "string", default: "10" },
+  weight: { type: "string", multiple: true },
+  supply: { type: "string", default: "total_supply" },
+  drop: { type: "string" },
   window: { type: "string", default: "300" },
   webhook: { type: "string" },
 });

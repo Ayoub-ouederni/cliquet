@@ -1,26 +1,24 @@
 // @ts-check
 /**
- * A guardian that does not sleep. It looks at what the vaults hold and, when
- * money leaves too fast, patches the doors it was given, by itself. A program
- * can be trusted with this key because the key can only make a contract refuse:
- * after a false alarm, customers still withdraw and the signers undo the patch.
+ * A guardian that does not sleep. It looks at the signals it was given and,
+ * when one falls too fast, patches the doors, by itself. A program can be
+ * trusted with this key because the key can only make a contract refuse: after
+ * a false alarm, customers still withdraw and the signers undo the patch.
  */
 import { hex, sha256 } from "./cliquet.js";
 import { sleep } from "./network.js";
-import { balances } from "./token.js";
 
 /**
  * @typedef {object} Orders
  * @property {string} tag the fleet
  * @property {string[]} vaults contracts of the fleet to look at
- * @property {string} token what they hold
- * @property {number} drop the alarm rings when more than this share of a vault leaves, such as 0.1
- * @property {number} window within this many seconds
+ * @property {import("./signals.js").Signal[]} signals what to look at, from `signals.js`
+ * @property {number} window how long to remember the highest number seen, in seconds
  * @property {import("./cliquet.js").Door[]} doors
  * @property {import("./rules.js").Rule} rule
  */
 
-/** @typedef {{ vault: string | null, peak: bigint, held: bigint }} Alarm `vault` is null for all of them together */
+/** @typedef {{ vault: string | null, what: string }} Alarm `vault` is null for all of them together */
 
 export class Watchman {
   /** The code of the fleet, kept at hand to lose no time. @type {Uint8Array} */
@@ -32,13 +30,12 @@ export class Watchman {
    * @param {Orders} orders
    */
   constructor(cliquet, guardian, orders) {
-    if (!(orders.drop > 0 && orders.drop < 1))
-      throw new Error("The drop is a share, between 0 and 1.");
+    if (orders.signals.length === 0) throw new Error("Nothing to look at.");
     this.cliquet = cliquet;
     this.guardian = guardian;
     this.orders = orders;
-    /** @type {{ time: number, held: bigint[] }[]} */
-    this.seen = [];
+    /** For each signal, what it read. @type {{ time: number, readings: import("./signals.js").Reading[] }[][]} */
+    this.seen = orders.signals.map(() => []);
     /** The guard we installed. @type {number | null} */
     this.installed = null;
   }
@@ -70,20 +67,25 @@ export class Watchman {
 
   /** Looks once. @returns {Promise<Alarm | null>} */
   async look() {
-    const { vaults, token, drop, window } = this.orders;
-    const held = await balances(this.cliquet.network, token, vaults);
+    const { vaults, signals, window } = this.orders;
+    const { network } = this.cliquet;
+    const readings = await Promise.all(signals.map((signal) => signal.read(network, vaults)));
     const time = Date.now();
-    this.seen = this.seen.filter((past) => time - past.time <= window * 1000);
-    this.seen.push({ time, held });
-    const sum = (/** @type {bigint[]} */ all) => all.reduce((a, b) => a + b, 0n);
-    const highest = (/** @type {(held: bigint[]) => bigint} */ of) =>
-      this.seen.reduce((max, past) => (of(past.held) > max ? of(past.held) : max), 0n);
-    const alarms = [
-      ...vaults.map((vault, i) => ({ vault, peak: highest((all) => all[i]), held: held[i] })),
-      { vault: null, peak: highest(sum), held: sum(held) },
-    ];
-    const share = BigInt(Math.round(drop * 10_000));
-    return alarms.find(({ peak, held }) => (peak - held) * 10_000n > peak * share) ?? null;
+    for (const [i, now] of readings.entries()) {
+      if (!now) continue;
+      const seen = this.seen[i].filter((past) => time - past.time <= window * 1000);
+      this.seen[i] = [...seen, { time, readings: now }];
+      for (const [j, { vault, value }] of now.entries()) {
+        const peak = seen.reduce(
+          (max, past) => (past.readings[j].value > max ? past.readings[j].value : max),
+          value,
+        );
+        const lost = Number(peak) - Number(value);
+        if (lost > Number(peak) * signals[i].drop)
+          return { vault, what: signals[i].say(peak, value) };
+      }
+    }
+    return null;
   }
 
   /**

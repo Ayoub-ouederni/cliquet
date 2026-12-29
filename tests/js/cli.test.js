@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import { Bank, units } from "../../client/bank.js";
 import { randomBytes, sha256 } from "../../client/cliquet.js";
 import { artifact } from "../../client/node.js";
 import { PRACTICE_PASSPHRASE, preparePractice } from "../../client/practice.js";
+import { openPools, rob, SWAP_DOORS } from "../../scripts/stories.mjs";
 import { listen } from "../../server/index.js";
 import { publicNode } from "./public-node.js";
 
@@ -148,6 +149,8 @@ test("a refusal is named, and a mistake is explained", async () => {
     [["distinct", tag, "borrow"], people.guardian, /which two arguments must differ/],
     [["without", tag, "kind=4", "borrow"], people.guardian, /which argument is the list/],
     [["preview", VAULT, "borrow", "--cap", "5", "--distinct"], null, /Choose one rule/],
+    [["watch", tag, "borrow", "--vault", "C", "--weight", "80"], people.guardian, /as in C...=80/],
+    [["watch", tag, "borrow", "--vault", "C", "--drop", "0"], people.guardian, /between 0 and 1/],
     [["preview", VAULT, "borrow", "--cap", String(2n ** 64n + 5n)], null, /too large/],
   ];
   await Promise.all(
@@ -190,6 +193,26 @@ test("open a fleet, and bring in a live contract", async () => {
   assert.deepEqual((await result(["compare", VAULT, vault])).guards, ["borrow"]);
 });
 
+/** A bot on guard, as a team would start it. */
+function startBot(args, guardian) {
+  const bot = spawn(process.execPath, [CLI, "--network", networkFile, "watch", ...args], {
+    env: environment(guardian),
+  });
+  let said = "";
+  const until = (words) =>
+    new Promise((resolve, reject) => {
+      const look = () => words.test(said) && resolve(said);
+      bot.stdout.on("data", (text) => ((said += text), look()));
+      bot.stderr.on("data", (text) => reject(new Error(String(text))));
+      look();
+    });
+  const stop = async () => {
+    bot.kill("SIGINT");
+    assert.equal(await new Promise((resolve) => bot.once("exit", resolve)), 0);
+  };
+  return { until, stop };
+}
+
 test("the bot patches by itself, and wakes people up", async () => {
   const { tag, people, vaults, cliquet } = await newBank.again().then((b) => ((bank = b), b));
   const messages = [];
@@ -199,24 +222,13 @@ test("the bot patches by itself, and wakes people up", async () => {
     response.end();
   });
   const webhook = await listen(hook, 0);
-  const args = ["watch", tag, "borrow", "borrow_to", "--webhook", webhook];
+  const args = [tag, "borrow", "borrow_to", "--webhook", webhook, "--token", bank.token];
   for (const { id } of vaults) args.push("--vault", id);
-  args.push("--token", bank.token);
-  const bot = spawn(process.execPath, [CLI, "--network", networkFile, ...args], {
-    env: environment(people.guardian),
-  });
+  const bot = startBot(args, people.guardian);
   try {
-    let said = "";
-    const until = (words) =>
-      new Promise((resolve, reject) => {
-        const look = () => words.test(said) && resolve();
-        bot.stdout.on("data", (text) => ((said += text), look()));
-        bot.stderr.on("data", (text) => reject(new Error(String(text))));
-        look();
-      });
-    await until(/On guard/);
+    await bot.until(/On guard/);
     await bank.steal(1, units(400));
-    await until(/Patched/);
+    await bot.until(/Patched/);
     const { guards } = await cliquet.read("fleet", { tag });
     assert.equal(guards.length, 1);
     await assert.rejects(bank.steal(2, units(400)), { message: "DoorClosed" });
@@ -224,9 +236,32 @@ test("the bot patches by itself, and wakes people up", async () => {
     while (messages.length === 0) await new Promise((resolve) => setTimeout(resolve, 20));
     assert.match(messages[0], new RegExp(`${vaults[1].id} went from .* Patched ${tag}`));
   } finally {
-    bot.kill("SIGINT");
     hook.close();
+    await bot.stop();
   }
-  const code = await new Promise((resolve) => bot.once("exit", resolve));
-  assert.equal(code, 0);
+});
+
+test("the bot sees the theft of August 2026", async (t) => {
+  if (!existsSync("tests/real/comet.wasm")) return t.skip("run `npm run fetch-real` first");
+  const code = new Uint8Array(await readFile("tests/real/comet.wasm"));
+  const stage = { net: bank.network, deployed: { cliquet: { contract: bank.cliquet.id } } };
+  const { tag, pools, bot: guardian, thief, customer } = await openPools(stage, code);
+  const [robbed, sister] = pools.map(({ pool }) => pool);
+  const { blnd, usdc } = robbed.tokens;
+  const doors = SWAP_DOORS.map((door) => door.function);
+  const args = [tag, ...doors, "--distinct", "--vault", robbed.id, "--vault", sister.id];
+  args.push("--weight", `${blnd}=80`, "--weight", `${usdc}=20`, "--supply", "get_total_supply");
+  const bot = startBot(args, guardian);
+  try {
+    await bot.until(/On guard/);
+    await sister.swap("usdc", "blnd", 100_000_000_000n, customer);
+    await rob(robbed, thief);
+    const said = await bot.until(/Patched/);
+    assert.match(said, new RegExp(`${robbed.id} lost \\d\\.\\d+% of what a share is worth`));
+    assert.match(said, /argument 0 and argument 2 are the same/);
+    await assert.rejects(rob(robbed, thief), { message: "SameArgument" });
+    await assert.rejects(rob(sister, thief), { message: "SameArgument" });
+  } finally {
+    await bot.stop();
+  }
 });

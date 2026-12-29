@@ -25,8 +25,9 @@ pub struct Config {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Door {
     pub function: Symbol,
-    /// Position of the amount among the arguments, from 0. Used by caps only.
-    pub amount_arg: u32,
+    /// Position, from 0, of the argument the rule looks at: the amount for a
+    /// cap, the list for `Without`. `Close` does not look at any.
+    pub arg: u32,
 }
 
 /// The closed list of things a guardian can do.
@@ -38,6 +39,22 @@ pub enum Rule {
     /// On each contract of the fleet, let through this much in total, counted
     /// together over all the doors of the patch.
     Cap(i128),
+    /// The same cap, but the count goes down with time, by the whole cap over
+    /// each period. At most one cap goes through at once, and at most two over
+    /// any stretch of one period.
+    CapPer(i128, Period),
+    /// Refuse when the argument equals the one at this position.
+    Distinct(u32),
+    /// Refuse a list if any of its items has this number in this field.
+    Without(Symbol, u32),
+}
+
+/// A length of time, on a clock the fleet's code already reads.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Period {
+    Seconds(u32),
+    Ledgers(u32),
 }
 
 /// A patch in force.

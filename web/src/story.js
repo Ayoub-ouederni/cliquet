@@ -4,7 +4,8 @@
  * bad, then the morning. Every button is a real call to the network.
  */
 import { Bank, inXlm, LENDING_DOORS, units, WITHDRAW_DOOR } from "../../client/bank.js";
-import { cap, CLOSE, hex, sha256 } from "../../client/cliquet.js";
+import { hex, sha256 } from "../../client/cliquet.js";
+import { cap, CLOSE } from "../../client/rules.js";
 import { Refused, sleep } from "../../client/network.js";
 import { sameBytes } from "../../client/wasm.js";
 import { count, fill, h, short } from "./dom.js";

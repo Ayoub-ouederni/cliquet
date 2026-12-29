@@ -42,12 +42,22 @@ pub enum Error {
     DuplicateDoor = 42,
     UnknownFunction = 43,
     UnsupportedSignature = 44,
-    /// The function has no argument at that position.
+    /// The function has no argument at that position, or not two different ones.
     NoSuchArgument = 45,
     /// The cap is negative or 2^55 or more.
     BadCap = 46,
     /// The contract never uses storage, so a cap has nowhere to count.
     NoStorage = 47,
+    /// The period is zero, or longer than 366 days of seconds.
+    BadPeriod = 48,
+    /// The contract never reads that clock. Another one may do, seconds or ledgers.
+    NoClock = 49,
+    /// The contract never compares two values, so a guard cannot either.
+    NoComparison = 50,
+    /// The contract never reads a list of structures, so a guard cannot either.
+    NoLists = 51,
+    /// The contract knows no field of that name.
+    UnknownField = 52,
 
     // Governance
     NotSigner = 60,
@@ -76,7 +86,12 @@ impl From<PatchError> for Error {
             PatchError::NoSuchArgument => Error::NoSuchArgument,
             PatchError::BadCap => Error::BadCap,
             PatchError::BadCounter => Error::TooManyGuards,
-            PatchError::NoStorageImports => Error::NoStorage,
+            PatchError::NoStorage => Error::NoStorage,
+            PatchError::BadPeriod => Error::BadPeriod,
+            PatchError::NoClock => Error::NoClock,
+            PatchError::NoComparison => Error::NoComparison,
+            PatchError::NoLists => Error::NoLists,
+            PatchError::UnknownField => Error::UnknownField,
         }
     }
 }

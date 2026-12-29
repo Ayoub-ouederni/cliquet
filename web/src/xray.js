@@ -1,6 +1,7 @@
 // @ts-check
 /** Shows what a patch changed in a contract, byte by byte. */
 import { anatomy, compare } from "../../client/wasm.js";
+import { lengthOf } from "../../client/rules.js";
 import { count, h } from "./dom.js";
 
 /**
@@ -24,11 +25,24 @@ function strip(after, untouched, added) {
 }
 
 /** What a guard does, in a sentence. @param {import("../../client/wasm.js").Guard} guard */
-function inWords({ listing, door }) {
-  if (listing.length === 1) return `It refuses every call. The original ${door} is never reached.`;
-  const total =
-    listing[listing.findIndex(({ code }) => code === "i64.gt_s") - 1].code.split(" ")[1];
-  return `It reads the amount and adds what already went out. Above ${count(Number(total))} units it refuses. Otherwise it writes down the new total and calls the next function with the same arguments.`;
+function inWords({ rule, door }) {
+  const otherwise = "Otherwise it calls the next function with the same arguments.";
+  switch (rule?.tag) {
+    case "Close":
+      return `It refuses every call. The original ${door} is never reached.`;
+    case "Cap":
+      return `It reads the amount and adds what already went out. Above ${count(Number(rule.values[0]))} units it refuses. Otherwise it writes down the new total and calls the next function with the same arguments.`;
+    case "CapPer": {
+      const [total, period] = rule.values;
+      return `It reads the time and lets the old count go down, by ${count(Number(total))} units per ${lengthOf(period)}. It adds the amount. Above ${count(Number(total))} units it refuses. Otherwise it writes down the new count and the time, and calls the next function with the same arguments.`;
+    }
+    case "Distinct":
+      return `It compares two arguments. If they are the same, it refuses. ${otherwise}`;
+    case "Without":
+      return `It reads the list, item by item. If one has ${rule.values[0]} ${rule.values[1]}, it refuses. ${otherwise}`;
+    default:
+      return "This is none of the guards there are.";
+  }
 }
 
 /** The instructions of one guard. @param {import("../../client/wasm.js").Guard} guard @param {string} name */

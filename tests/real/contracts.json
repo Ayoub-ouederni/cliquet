@@ -28,6 +28,13 @@
     "bytes": 63488
   },
   {
+    "name": "comet",
+    "what": "Comet, the pool robbed in August 2026",
+    "address": "CA5UTUUPHYL5K22UBRUVC37EARZUGYOSGK3IKIXG2JLCC5ZZLI4BDWDM",
+    "sha256": "8abc28913035c07411ed5d134e6bfeab4723d97ddd4d1a22a0605d35c94d1a36",
+    "bytes": 29046
+  },
+  {
     "name": "chainlink_proxy",
     "what": "Chainlink, data feed proxy",
     "address": "CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4",

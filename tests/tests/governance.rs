@@ -156,7 +156,7 @@ fn a_real_fix_replaces_the_code_and_clears_the_guards() {
     let bank = Bank::new(2);
     bank.emergency(&[BORROW], Rule::Close).unwrap();
     // Any other valid module will do as "the fix".
-    let door = [cliquet_patch::Door { name: b"borrow_to", amount_arg: 0 }];
+    let door = [cliquet_patch::Door { name: b"borrow_to", arg: 0 }];
     let fixed = patch_offline(&artifact("demo_vault"), &door, cliquet_patch::Rule::Close).unwrap();
     let hash = bank.env.deployer().upload_contract_wasm(Bytes::from_slice(&bank.env, &fixed));
     Votes(&bank).pass(&Action::Replace(hash));

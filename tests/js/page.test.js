@@ -91,7 +91,7 @@ describe("the visit", { concurrency: true }, () => {
           }
           if (label === "Compare the bytes") {
             const sheet = await page.locator("#sheet").innerText();
-            assert.match(sheet, /16 functions, identical to the byte/);
+            assert.match(sheet, /18 functions, identical to the byte/);
             assert.match(sheet, /4 guards added/);
           }
         }

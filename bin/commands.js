@@ -2,8 +2,28 @@
 /** What each command of the tool does. */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Address, Keypair, StrKey } from "@stellar/stellar-sdk";
-import { cap, CLOSE, hex, sha256 } from "../client/cliquet.js";
-import { amountOf, door, functions, signature, upgradeOf } from "../client/inspect.js";
+import { hex, sha256 } from "../client/cliquet.js";
+import {
+  amountOf,
+  door,
+  functions,
+  listOf,
+  pairOf,
+  pairs,
+  signature,
+  upgradeOf,
+} from "../client/inspect.js";
+import {
+  cap,
+  capPer,
+  CLOSE,
+  distinct,
+  inWords,
+  ledgers,
+  periodFrom,
+  seconds,
+  without,
+} from "../client/rules.js";
 import { verify } from "../client/verify.js";
 import { compare } from "../client/wasm.js";
 import { Watchman } from "../client/watch.js";
@@ -62,13 +82,9 @@ async function nextOfFleet(context, tag) {
   return { code, number: Number(number) };
 }
 
-/** @param {any} rule @param {any[]} doors */
-const describe = (rule, doors) => {
-  const names = doors.map((d) => d.function).join(" + ");
-  return rule.tag === "Close"
-    ? `${names} closed`
-    : `${names} capped at ${count(rule.values[0])} in total`;
-};
+/** @param {import("../client/rules.js").Rule} rule @param {import("../client/cliquet.js").Door[]} doors */
+const describe = (rule, doors) =>
+  `${doors.map((d) => d.function).join(" + ")} ${inWords(rule, doors[0].arg)}`;
 
 /** @param {string} total */
 function units(total) {
@@ -76,13 +92,35 @@ function units(total) {
   return BigInt(total.replaceAll("_", ""));
 }
 
-/** @param {Context} context @param {string} tag @param {import("../client/cliquet.js").Rule} rule @param {string[]} names */
-async function patch(context, tag, rule, names) {
+/**
+ * A rule and its doors, from the options and the names given.
+ * @param {Record<string, any>} options @param {import("../client/inspect.js").Fn[]} all
+ * @param {string[]} names
+ */
+function ruleFrom(options, all, names) {
+  const asked = ["cap", "distinct", "without"].filter((name) => options[name] !== undefined);
+  if (asked.length > 1) throw new Error("Choose one rule: --cap, --distinct or --without.");
+  if (options.per && options.cap === undefined) throw new Error("--per goes with --cap.");
+  if (options.distinct) return pairs(all, names);
+  let rule = CLOSE;
+  if (options.cap !== undefined) {
+    const total = units(options.cap);
+    rule = options.per ? capPer(total, periodFrom(options.per)) : cap(total);
+  }
+  if (options.without !== undefined) {
+    const [, field, value] = /^(\w+)=(\d+)$/.exec(options.without) ?? [];
+    if (!field) throw new Error("--without takes a field and a number, as in request_type=4.");
+    rule = without(field, Number(value));
+  }
+  return { rule, doors: names.map((name) => door(all, name, rule)) };
+}
+
+/** @param {Context} context @param {string} tag @param {string[]} names @param {Record<string, any>} rules */
+async function patch(context, tag, names, rules) {
   const { cliquet, engine, options, say } = context;
   const guardian = key();
   const { code, number } = await nextOfFleet(context, tag);
-  const all = functions(code);
-  const doors = names.map((name) => door(all, name, rule.tag === "Cap"));
+  const { rule, doors } = ruleFrom(rules, functions(code), names);
   const predicted = hex(sha256(engine.patch(code, doors, rule, number)));
   const receipt = await cliquet.emergency(guardian, tag, code, doors, rule, options.vault?.[0]);
   const installed = hex(receipt.value);
@@ -128,23 +166,37 @@ export const COMMANDS = {
         : "It cannot join a fleet as it is: no function takes the hash of new code.",
     );
     const list = all.map((f) => {
-      const can = (/** @type {import("../client/cliquet.js").Rule} */ rule, amount_arg = 0) => {
+      const can = (/** @type {import("../client/rules.js").Rule} */ rule, arg = 0) => {
         try {
-          return engine.patch(code, [{ function: f.name, amount_arg }], rule, 0).length > 0;
+          return engine.patch(code, [{ function: f.name, arg }], rule, 0).length > 0;
         } catch {
           return false;
         }
       };
-      const amount = amountOf(f);
+      const [amount, pair, list] = [amountOf(f), pairOf(f), listOf(f)];
+      const clocks = [seconds(1), ledgers(1)].filter(
+        (period) => amount && can(capPer(1n, period), amount.i),
+      );
+      const field = list?.kinds.find((kind) => can(without(kind, 0), list.i));
       return {
         function: signature(f),
         close: can(CLOSE),
         cap: amount && can(cap(1n), amount.i) ? amount.name : null,
+        per: clocks.map(({ tag }) => tag.toLowerCase()),
+        distinct:
+          pair && can(distinct(pair[1]), pair[0]) ? pair.map((i) => f.inputs[i].name) : null,
+        without: field ?? null,
       };
     });
-    for (const { function: name, close, cap: amount } of list) {
-      const words = [close && "close", amount && `cap ${amount}`].filter(Boolean).join(", ");
-      say(`  ${name}: ${words || "cannot be guarded"}`);
+    for (const { function: name, close, cap: amount, per, distinct, without } of list) {
+      const words = [
+        close && "close",
+        amount && `cap ${amount}`,
+        per.length > 0 && `cap it per ${per.join(" or ")}`,
+        distinct && `distinct ${distinct.join(", ")}`,
+        without && `without ${without}`,
+      ];
+      say(`  ${name}: ${words.filter(Boolean).join(", ") || "cannot be guarded"}`);
     }
     return { hash: sha256(code), upgrade: way?.name ?? null, functions: list };
   },
@@ -157,8 +209,7 @@ export const COMMANDS = {
       ? await nextOfFleet(context, source)
       : { code: await codeFrom(context, source), number: 0 };
     need(names[0], "the functions to guard");
-    const rule = options.cap === undefined ? CLOSE : cap(units(options.cap));
-    const doors = names.map((name) => door(functions(code), name, rule.tag === "Cap"));
+    const { rule, doors } = ruleFrom(options, functions(code), names);
     const patched = engine.patch(code, doors, rule, number);
     say(
       fleet ? `The next patch of this fleet, number ${number}.` : "As the first patch of a fleet.",
@@ -260,13 +311,25 @@ export const COMMANDS = {
   async close(context) {
     const [tag, ...names] = context.args;
     need(names[0], "the fleet and the functions to close");
-    return patch(context, tag, CLOSE, names);
+    return patch(context, tag, names, {});
   },
 
   async cap(context) {
     const [tag, total, ...names] = context.args;
     need(names[0], "the fleet, the total and the functions to cap");
-    return patch(context, tag, cap(units(total)), names);
+    return patch(context, tag, names, { cap: total, per: context.options.per });
+  },
+
+  async distinct(context) {
+    const [tag, ...names] = context.args;
+    need(names[0], "the fleet and the functions, as in swap:token_in:token_out");
+    return patch(context, tag, names, { distinct: true });
+  },
+
+  async without(context) {
+    const [tag, what, ...names] = context.args;
+    need(names[0], "the fleet, what to refuse, as in request_type=4, and the functions");
+    return patch(context, tag, names, { without: what });
   },
 
   async propose({ args, cliquet, say }) {
@@ -297,15 +360,15 @@ export const COMMANDS = {
     const [tag, ...names] = args;
     need(names[0], "the fleet and the functions to patch");
     const vaults = need(options.vault, "--vault, the contracts to look at");
-    const rule = options.cap === undefined ? CLOSE : cap(units(options.cap));
     const all = functions(await codeOfFleet(context, tag));
+    const { rule, doors } = ruleFrom(options, all, names);
     const bot = new Watchman(cliquet, key(), {
       tag,
       vaults: /** @type {any} */ (vaults),
       token: options.token ?? deployed.token,
       drop: Number(options.drop) / 100,
       window: Number(options.window),
-      doors: names.map((name) => door(all, name, rule.tag === "Cap")),
+      doors,
       rule,
     });
     const { fee, purse } = await bot.rehearse();

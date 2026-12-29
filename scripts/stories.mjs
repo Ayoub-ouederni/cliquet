@@ -3,7 +3,8 @@
 // tests. A story stops at the first surprise.
 import { Address, Asset, Keypair, nativeToScVal, Operation } from "@stellar/stellar-sdk";
 import { Bank, LENDING_DOORS, units, WITHDRAW_DOOR } from "../client/bank.js";
-import { cap, Cliquet, CLOSE, Contract, hex, randomBytes, sha256 } from "../client/cliquet.js";
+import { Cliquet, Contract, hex, randomBytes, sha256 } from "../client/cliquet.js";
+import { cap, CLOSE } from "../client/rules.js";
 import { Refused, sleep } from "../client/network.js";
 import { artifact, loadEngine } from "../client/node.js";
 import { Watchman } from "../client/watch.js";
@@ -504,7 +505,7 @@ export async function circle({ net, deployed, log }, real) {
   story.check("It still runs the same bytes", same(await net.codeOf(id), code));
   const doors = ["deposit_for_burn", "deposit_for_burn_with_hook"].map((f) => ({
     function: f,
-    amount_arg: 1,
+    arg: 1,
   }));
   await story.ok(
     "An emergency caps what leaves at 1,000",

@@ -13,6 +13,8 @@ export const GUARD_ERRORS = {
     meaning: "The guard could not read this amount as a number it can count.",
   },
   9003: { name: "CapReached", meaning: "This would go over the total a guardian allowed." },
+  9004: { name: "SameArgument", meaning: "A guardian wants these two arguments to differ." },
+  9005: { name: "RefusedItem", meaning: "The list holds something a guardian refuses." },
 };
 
 /** Errors whose name was thought to be enough in the contract. @type {Record<string, string>} */

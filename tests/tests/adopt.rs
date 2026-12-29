@@ -85,7 +85,7 @@ fn closing_upgrade_disarms_a_stolen_key() {
 fn a_contract_running_other_code_is_refused() {
     let bank = Bank::new(1);
     let env = &bank.env;
-    let door = [cliquet_patch::Door { name: b"borrow", amount_arg: 0 }];
+    let door = [cliquet_patch::Door { name: b"borrow", arg: 0 }];
     let other = patch_offline(&artifact("demo_vault"), &door, cliquet_patch::Rule::Close).unwrap();
     let stranger = env.register(other.as_slice(), (bank.admin.clone(), bank.token.clone()));
     let refused = Err(Why::Named(Error::DifferentCode));
@@ -250,7 +250,7 @@ fn circles_bridge_adopts_and_gets_capped() {
     assert_eq!(read_code(env, &bridge), minter);
     assert_eq!(burn(100 * UNIT), Ok(()), "nothing changed for users");
 
-    let doors = bank.doors(&[("deposit_for_burn", 1), ("deposit_for_burn_with_hook", 1)]);
+    let doors = doors_of(&bank.env, &[("deposit_for_burn", 1), ("deposit_for_burn_with_hook", 1)]);
     let cap = Rule::Cap(1_000 * UNIT);
     bank.cliquet.emergency(&tag, &bank.guardian, &code, &doors, &cap, &Some(bridge.clone()));
     assert_eq!(burn(600 * UNIT), Ok(()));

@@ -5,6 +5,7 @@
  */
 import { Address, Contract as Id, Keypair, Operation, scValToNative } from "@stellar/stellar-sdk";
 import { Cliquet, Contract, hex, randomBytes } from "./cliquet.js";
+import { counts, left } from "./rules.js";
 import { balanceKey } from "./token.js";
 
 /** @typedef {import("./network.js").Network} Network */
@@ -17,10 +18,10 @@ export const inXlm = (units) => Number(units) / Number(XLM);
 
 /** The vault functions that lend money out: two doors to the same room. */
 export const LENDING_DOORS = [
-  { function: "borrow", amount_arg: 1 },
-  { function: "borrow_to", amount_arg: 2 },
+  { function: "borrow", arg: 1 },
+  { function: "borrow_to", arg: 2 },
 ];
-export const WITHDRAW_DOOR = { function: "withdraw", amount_arg: 1 };
+export const WITHDRAW_DOOR = { function: "withdraw", arg: 1 };
 /** What nobody can take from the customers, not even a guardian. */
 export const PROTECTED = ["withdraw", "repay"];
 
@@ -117,7 +118,7 @@ export class Bank {
     const { tag, vaults } = this;
     const instances = vaults.map((vault) => new Id(vault.id).getFootprint());
     const balances = vaults.map((vault) => balanceKey(this.token, vault.id));
-    const [{ entries }, fleet, code] = await Promise.all([
+    const [{ entries, latestLedger }, fleet, code] = await Promise.all([
       this.network.server.getLedgerEntries(...instances, ...balances),
       this.cliquet.read("fleet", { tag }),
       this.cliquet.read("live_code", { tag }),
@@ -125,20 +126,20 @@ export class Bank {
     const found = new Map(entries.map(({ key, val }) => [key.toXdr("base64"), val]));
     const valueOf = (/** @type {import("@stellar/stellar-sdk").xdr.LedgerKey} */ key) =>
       /** @type {any} */ (found.get(key.toXdr("base64")))?.contractData.val;
-    const caps = fleet.guards.filter((/** @type {any} */ guard) => guard.rule.tag === "Cap");
+    const caps = fleet.guards.filter((/** @type {any} */ { rule }) => counts(rule));
+    const now = { Seconds: Math.floor(Date.now() / 1000), Ledgers: latestLedger };
     return {
       code: hex(code),
       vaults: vaults.map((_, i) => {
         const counted = counters(valueOf(instances[i]));
-        const left = caps.map(
-          (/** @type {any} */ { number, rule }) => rule.values[0] - (counted.get(number) ?? 0n),
+        /** @type {bigint[]} */
+        const rooms = caps.map((/** @type {any} */ { number, rule }) =>
+          left(rule, counted.get(number), now),
         );
         const balance = valueOf(balances[i]);
         return {
           balance: balance ? scValToNative(balance).amount : 0n,
-          left: left.length
-            ? left.reduce((/** @type {bigint} */ a, /** @type {bigint} */ b) => (a < b ? a : b))
-            : null,
+          left: rooms.length ? rooms.reduce((a, b) => (a < b ? a : b)) : null,
         };
       }),
     };
@@ -163,7 +164,7 @@ export class Bank {
 
   /**
    * @param {Uint8Array} code @param {import("./cliquet.js").Door[]} doors
-   * @param {import("./cliquet.js").Rule} rule
+   * @param {import("./rules.js").Rule} rule
    */
   emergency(code, doors, rule) {
     const { guardian } = this.people;
@@ -171,13 +172,21 @@ export class Bank {
   }
 }
 
-/** What the guards counted so far in a contract, by guard number. @param {any} instance */
+/**
+ * What the guards wrote down so far in a contract, by guard number.
+ * @param {any} instance
+ */
 function counters(instance) {
-  /** @type {Map<number, bigint>} */
+  /** @type {Map<number, { used: bigint, since: number }>} */
   const counted = new Map();
   for (const { key, val } of instance.instance.storage ?? []) {
-    const [, number] = /^_clq(\d+)$/.exec(key.type === "scvSymbol" ? String(key.sym) : "") ?? [];
-    if (number) counted.set(Number(number), scValToNative(val));
+    const name = key.type === "scvSymbol" ? String(key.sym) : "";
+    const [, kind, digits] = /^_cl([qt])(\d+)$/.exec(name) ?? [];
+    if (!kind) continue;
+    const count = counted.get(Number(digits)) ?? { used: 0n, since: 0 };
+    if (kind === "q") count.used = scValToNative(val);
+    else count.since = Number(scValToNative(val));
+    counted.set(Number(digits), count);
   }
   return counted;
 }

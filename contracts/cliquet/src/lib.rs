@@ -2,10 +2,10 @@
 //!
 //! A *fleet* is a set of contracts that all run the code named by one
 //! executable reference (CAP-85) owned by this contract. During an attack, a
-//! guardian closes or caps functions of the whole fleet in one transaction.
-//! The guardian never supplies code: this contract takes the code that is
-//! live, adds a guard that can only refuse, installs the result and points the
-//! fleet at it.
+//! guardian closes, caps or filters functions of the whole fleet in one
+//! transaction. The guardian never supplies code: this contract takes the code
+//! that is live, adds a guard that can only refuse, installs the result and
+//! points the fleet at it.
 //!
 //! This contract has no administrator and cannot be upgraded.
 
@@ -21,7 +21,7 @@ mod governance;
 mod types;
 
 pub use error::Error;
-pub use types::{Action, Config, Door, Fleet, Guard, Proposal, Rule};
+pub use types::{Action, Config, Door, Fleet, Guard, Period, Proposal, Rule};
 
 use soroban_sdk::{contract, contractimpl, Address, Bytes, BytesN, Env, String, Symbol, Val, Vec};
 

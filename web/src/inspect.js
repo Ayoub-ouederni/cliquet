@@ -5,9 +5,27 @@
  * sends nothing.
  */
 import { StrKey } from "@stellar/stellar-sdk";
-import { cap, CLOSE, hex, sha256 } from "../../client/cliquet.js";
+import { hex, sha256 } from "../../client/cliquet.js";
 import { CannotPatch } from "../../client/engine.js";
-import { amountOf, functions, REASONS, signature, upgradeOf } from "../../client/inspect.js";
+import {
+  amountOf,
+  functions,
+  listOf,
+  pairOf,
+  REASONS,
+  signature,
+  upgradeOf,
+} from "../../client/inspect.js";
+import {
+  cap,
+  capPer,
+  CLOSE,
+  distinct,
+  ledgers,
+  lengthOf,
+  seconds,
+  without,
+} from "../../client/rules.js";
 import { Network, TESTNET } from "../../client/network.js";
 import REAL from "../../tests/real/contracts.json" with { type: "json" };
 import { $, count, fill, h, link, short } from "./dom.js";
@@ -15,6 +33,7 @@ import { download } from "./story.js";
 import { xray } from "./xray.js";
 
 /** @typedef {import("../../client/inspect.js").Fn} Fn */
+/** @typedef {import("../../client/rules.js").Rule} Rule */
 
 /** @param {import("../../client/engine.js").Engine} engine @param {Uint8Array} sample the demo vault */
 export function setUpInspector(engine, sample) {
@@ -121,17 +140,12 @@ export function setUpInspector(engine, sample) {
     );
     const door = h(
       "select",
-      { id: "door", onchange: () => build() },
+      { id: "door", onchange: () => choose() },
       all.map((f) =>
         h("option", { value: f.name, selected: f === (guess ?? all[0]) }, signature(f)),
       ),
     );
-    const rule = h(
-      "select",
-      { id: "door-rule", onchange: () => build() },
-      h("option", { value: "close" }, "close it"),
-      h("option", { value: "cap" }, "cap the total"),
-    );
+    const choice = h("select", { id: "door-rule", onchange: () => build() });
     const total = h("input", {
       type: "number",
       min: "0",
@@ -139,20 +153,77 @@ export function setUpInspector(engine, sample) {
       ariaLabel: "Total, in the smallest unit of the token",
       oninput: () => build(),
     });
-    const units = h("span", {}, " at ", total, " units");
+    const refused = h("input", {
+      type: "number",
+      min: "0",
+      value: "4",
+      ariaLabel: "The number to refuse",
+      oninput: () => build(),
+    });
+    const details = h("span", {});
     const result = h("div", { className: "result" });
-    const build = () => {
-      const chosen = /** @type {Fn} */ (all.find((f) => f.name === door.value));
-      const amount = amountOf(chosen);
-      const capOption = /** @type {HTMLOptionElement} */ (rule.options[1]);
-      capOption.disabled = !amount;
-      if (!amount) rule.value = "close";
-      const capped = rule.value === "cap";
-      units.hidden = !capped;
-      if (capped && !/^\d+$/.test(total.value)) return fill(result, h("p", {}, "Type a total."));
+    const chosen = () => /** @type {Fn} */ (all.find((f) => f.name === door.value));
+
+    /** The rules that make sense for the function, by what the menu says. */
+    const rulesFor = (/** @type {Fn} */ f) => {
+      const [amount, pair, list] = [amountOf(f), pairOf(f), listOf(f)];
+      const units = () => BigInt(total.value);
+      const adds = () => ["It adds up the argument ", h("code", {}, amount?.name ?? ""), ". "];
+      const capped = [" at ", total, " units"];
+      /** @type {Record<string, { arg: number, rule: () => Rule, details?: any[], note?: () => any[] }>} */
+      const rules = { "close it": { arg: 0, rule: () => CLOSE } };
+      if (amount) {
+        const { i: arg } = amount;
+        rules["cap the total"] = { arg, rule: () => cap(units()), details: capped, note: adds };
+        const day = [seconds(86_400), ledgers(17_280)].find((period) =>
+          can(f, capPer(1n, period), arg),
+        );
+        if (day) {
+          const label = `cap it per ${lengthOf(day)}`;
+          rules[label] = { arg, rule: () => capPer(units(), day), details: capped, note: adds };
+        }
+      }
+      if (pair && can(f, distinct(pair[1]), pair[0])) {
+        const [a, b] = pair.map((i) => f.inputs[i].name);
+        rules[`refuse when ${a} is ${b}`] = { arg: pair[0], rule: () => distinct(pair[1]) };
+      }
+      for (const kind of list?.kinds ?? []) {
+        if (!list || !can(f, without(kind, 0), list.i)) continue;
+        rules[`refuse any item whose ${kind} is`] = {
+          arg: list.i,
+          rule: () => without(kind, Number(refused.value)),
+          details: [" ", refused],
+        };
+      }
+      return rules;
+    };
+    const can = (/** @type {Fn} */ f, /** @type {Rule} */ rule, /** @type {number} */ arg) => {
       try {
-        const doors = [{ function: chosen.name, amount_arg: amount?.i ?? 0 }];
-        const patched = engine.patch(code, doors, capped ? cap(BigInt(total.value)) : CLOSE, 0);
+        return engine.patch(code, [{ function: f.name, arg }], rule, 0).length > 0;
+      } catch (e) {
+        if (e instanceof CannotPatch) return false;
+        throw e;
+      }
+    };
+
+    /** Offers what the chosen function allows, and keeps the rule if it can. */
+    const choose = () => {
+      const before = choice.value;
+      const labels = Object.keys(rulesFor(chosen()));
+      fill(
+        choice,
+        labels.map((label) => h("option", { value: label }, label)),
+      );
+      choice.value = labels.includes(before) ? before : labels[0];
+      build();
+    };
+    const build = () => {
+      const { arg, rule, details: words, note } = rulesFor(chosen())[choice.value];
+      fill(details, words);
+      if (words && ![total, refused].every((input) => /^\d+$/.test(input.value)))
+        return fill(result, h("p", {}, "Type a number."));
+      try {
+        const patched = engine.patch(code, [{ function: door.value, arg }], rule(), 0);
         fill(
           result,
           xray(code, patched),
@@ -160,7 +231,7 @@ export function setUpInspector(engine, sample) {
             "p",
             { className: "small" },
             `${patched.length - code.length} bytes more. `,
-            capped && ["It adds up the argument ", h("code", {}, amount?.name ?? ""), ". "],
+            note?.(),
             "Hash: ",
             h("code", {}, short(hex(sha256(patched)), 8, 6)),
             " ",
@@ -172,12 +243,15 @@ export function setUpInspector(engine, sample) {
         fill(result, h("p", { className: "trouble" }, REASONS[e.message] ?? e.message));
       }
     };
-    if (guess) rule.value = "cap";
-    build();
+    choose();
+    if (guess) {
+      choice.value = "cap the total";
+      build();
+    }
     return h(
       "div",
       { className: "workshop" },
-      h("p", {}, "Someone attacks ", door, " and the guardian decides to ", rule, units, "."),
+      h("p", {}, "Someone attacks ", door, " and the guardian decides to ", choice, details, "."),
       result,
     );
   }

@@ -4,7 +4,7 @@
 use cliquet_patch::{self as patch, Sink, Source, MAX_DOORS, MAX_NAME};
 use soroban_sdk::{xdr::ToXdr, Bytes, Env, Symbol, Vec};
 
-use crate::{Door, Error, Rule};
+use crate::{Door, Error, Period, Rule};
 
 struct Live<'a>(&'a Bytes);
 
@@ -33,7 +33,7 @@ impl Sink for Patched<'_> {
     }
 }
 
-/// A function name, copied out of its `Symbol`.
+/// The name of a function or of a field, copied out of its `Symbol`.
 #[derive(Clone, Copy)]
 pub struct Name {
     bytes: [u8; MAX_NAME],
@@ -79,13 +79,26 @@ pub fn patched(
     let mut args = [0; MAX_DOORS];
     for (i, door) in doors.iter().enumerate() {
         names[i] = Name::new(env, &door.function);
-        args[i] = door.amount_arg;
+        args[i] = door.arg;
     }
     let plain: [patch::Door; MAX_DOORS] =
-        core::array::from_fn(|i| patch::Door { name: names[i].as_bytes(), amount_arg: args[i] });
+        core::array::from_fn(|i| patch::Door { name: names[i].as_bytes(), arg: args[i] });
+    let field = match rule {
+        Rule::Without(field, _) => Name::new(env, field),
+        _ => Name::EMPTY,
+    };
     let rule = match rule {
         Rule::Close => patch::Rule::Close,
         Rule::Cap(total) => patch::Rule::Cap { total: *total, counter },
+        Rule::CapPer(total, period) => {
+            let period = match period {
+                Period::Seconds(n) => patch::Period::Seconds(*n),
+                Period::Ledgers(n) => patch::Period::Ledgers(*n),
+            };
+            patch::Rule::CapPer { total: *total, period, counter }
+        }
+        Rule::Distinct(other) => patch::Rule::Distinct { other: *other },
+        Rule::Without(_, value) => patch::Rule::Without { field: field.as_bytes(), value: *value },
     };
     let mut sink = Patched { live, out: Bytes::new(env) };
     patch::patch(&Live(live), &plain[..count], rule, &mut sink)?;

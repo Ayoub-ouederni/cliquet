@@ -9,7 +9,7 @@
 
 use core::cell::UnsafeCell;
 
-use cliquet_patch::{patch, Door, PatchError, Rule, Sink, Source, MAX_DOORS, MAX_NAME};
+use cliquet_patch::{patch, Door, PatchError, Period, Rule, Sink, Source, MAX_DOORS, MAX_NAME};
 
 /// Largest contract the network accepts.
 const MAX_CODE: usize = 128 * 1024;
@@ -17,20 +17,37 @@ const MAX_CODE: usize = 128 * 1024;
 const MAX_OUTPUT: usize = MAX_CODE + 4096;
 
 #[repr(C)]
+pub struct Name {
+    len: u32,
+    bytes: [u8; MAX_NAME],
+}
+
+impl Name {
+    const EMPTY: Name = Name { len: 0, bytes: [0; MAX_NAME] };
+
+    fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..(self.len as usize).min(MAX_NAME)]
+    }
+}
+
+#[repr(C)]
 pub struct RequestDoor {
-    name_len: u32,
-    amount_arg: u32,
-    name: [u8; MAX_NAME],
+    arg: u32,
+    name: Name,
 }
 
 #[repr(C)]
 pub struct Request {
     code_len: u32,
     door_count: u32,
-    /// 0 closes the doors, 1 caps them.
-    is_cap: u32,
+    /// Which rule: 0 for `Close`, then in the order of [`Rule`], with the two
+    /// clocks of `CapPer` as 2 and 3.
+    rule: u32,
     counter: u32,
     total: i64,
+    /// The one number of the rule: its period, other argument or value.
+    number: u32,
+    field: Name,
     doors: [RequestDoor; MAX_DOORS],
     code: [u8; MAX_CODE],
 }
@@ -43,10 +60,12 @@ unsafe impl<T> Sync for Shared<T> {}
 static REQUEST: Shared<Request> = Shared(UnsafeCell::new(Request {
     code_len: 0,
     door_count: 0,
-    is_cap: 0,
+    rule: 0,
     counter: 0,
     total: 0,
-    doors: [const { RequestDoor { name_len: 0, amount_arg: 0, name: [0; MAX_NAME] } }; MAX_DOORS],
+    number: 0,
+    field: Name::EMPTY,
+    doors: [const { RequestDoor { arg: 0, name: Name::EMPTY } }; MAX_DOORS],
     code: [0; MAX_CODE],
 }));
 static OUTPUT: Shared<[u8; MAX_OUTPUT]> = Shared(UnsafeCell::new([0; MAX_OUTPUT]));
@@ -106,12 +125,16 @@ pub extern "C" fn run() -> i32 {
     let live = &request.code[..code_len];
     let doors: [Door; MAX_DOORS] = core::array::from_fn(|i| {
         let door = &request.doors[i];
-        let len = (door.name_len as usize).min(MAX_NAME);
-        Door { name: &door.name[..len], amount_arg: door.amount_arg }
+        Door { name: door.name.as_bytes(), arg: door.arg }
     });
-    let rule = match request.is_cap {
+    let (total, counter, number) = (request.total as i128, request.counter, request.number);
+    let rule = match request.rule {
         0 => Rule::Close,
-        _ => Rule::Cap { total: request.total as i128, counter: request.counter },
+        1 => Rule::Cap { total, counter },
+        2 => Rule::CapPer { total, period: Period::Seconds(number), counter },
+        3 => Rule::CapPer { total, period: Period::Ledgers(number), counter },
+        4 => Rule::Distinct { other: number },
+        _ => Rule::Without { field: request.field.as_bytes(), value: number },
     };
     let mut sink = Output { live, out, len: 0 };
     match patch(&Live(live), &doors[..count], rule, &mut sink) {
@@ -131,7 +154,12 @@ fn error(e: PatchError) -> i32 {
         PatchError::NoSuchArgument => -6,
         PatchError::BadCap => -7,
         PatchError::BadCounter => -8,
-        PatchError::NoStorageImports => -9,
+        PatchError::NoStorage => -9,
+        PatchError::BadPeriod => -10,
+        PatchError::NoClock => -11,
+        PatchError::NoComparison => -12,
+        PatchError::NoLists => -13,
+        PatchError::UnknownField => -14,
     }
 }
 

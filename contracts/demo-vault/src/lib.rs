@@ -27,6 +27,8 @@ enum Key {
     Token,
     Deposit(Address),
     Debt(Address),
+    /// When a debt began, in seconds.
+    Since(Address),
 }
 
 #[contract]
@@ -85,7 +87,11 @@ impl Vault {
             return Err(Error::MoreThanOwed);
         }
         Self::token(&env).transfer(&from, env.current_contract_address(), &amount);
-        Ok(Self::add(&env, &Key::Debt(from), -amount))
+        let left = Self::add(&env, &Key::Debt(from.clone()), -amount);
+        if left == 0 {
+            env.storage().persistent().remove(&Key::Since(from));
+        }
+        Ok(left)
     }
 
     pub fn deposit_of(env: Env, who: Address) -> i128 {
@@ -94,6 +100,11 @@ impl Vault {
 
     pub fn debt_of(env: Env, who: Address) -> i128 {
         env.storage().persistent().get(&Key::Debt(who)).unwrap_or(0)
+    }
+
+    /// When the debt began, or 0 if there is none.
+    pub fn debt_since(env: Env, who: Address) -> u64 {
+        env.storage().persistent().get(&Key::Since(who)).unwrap_or(0)
     }
 
     /// The usual upgrade function: one key, no delay.
@@ -120,7 +131,12 @@ impl Vault {
             }
         }
         Self::pay(env, to, amount)?;
-        Ok(Self::add(env, &Key::Debt(borrower.clone()), amount))
+        let owed = Self::add(env, &Key::Debt(borrower.clone()), amount);
+        if owed == amount {
+            let now = env.ledger().timestamp();
+            env.storage().persistent().set(&Key::Since(borrower.clone()), &now);
+        }
+        Ok(owed)
     }
 
     fn pay(env: &Env, to: &Address, amount: i128) -> Result<(), Error> {

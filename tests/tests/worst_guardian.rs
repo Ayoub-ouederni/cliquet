@@ -1,6 +1,6 @@
 //! The worst a stolen guardian key can do.
 
-use cliquet::Rule;
+use cliquet::{Period, Rule};
 use cliquet_tests::*;
 use soroban_sdk::{testutils::Address as _, Address, Bytes};
 
@@ -28,7 +28,7 @@ fn everyone_can_still_leave_with_all_their_money() {
         }
     }
     println!("closed: {closed:?}");
-    assert_eq!(closed.len(), 6, "all but withdraw, repay and the constructor");
+    assert_eq!(closed.len(), 7, "all but withdraw, repay and the constructor");
 
     for p in &people[..2] {
         bank.call(vault, "repay", p, 100 * UNIT).unwrap();
@@ -52,6 +52,7 @@ fn anyone_can_rebuild_the_patched_code() {
     bank.emergency(&[("borrow", 1), ("borrow_to", 2)], Rule::Cap(5_000)).unwrap();
     bank.emergency(&[("deposit", 1)], Rule::Close).unwrap();
     bank.emergency(&[("borrow", 1)], Rule::Cap(7)).unwrap();
+    bank.emergency(&[("borrow", 1)], Rule::CapPer(700, Period::Seconds(3_600))).unwrap();
 
     let mut code = original;
     for guard in bank.cliquet.fleet(&bank.tag).guards {
@@ -60,15 +61,10 @@ fn anyone_can_rebuild_the_patched_code() {
         let doors: Vec<_> = names
             .iter()
             .zip(guard.doors.iter())
-            .map(|(name, d)| cliquet_patch::Door {
-                name: name.as_bytes(),
-                amount_arg: d.amount_arg,
-            })
+            .map(|(name, d)| cliquet_patch::Door { name: name.as_bytes(), arg: d.arg })
             .collect();
-        let rule = match guard.rule {
-            Rule::Close => cliquet_patch::Rule::Close,
-            Rule::Cap(total) => cliquet_patch::Rule::Cap { total, counter: guard.number },
-        };
+        let mut field = String::new();
+        let rule = for_the_engine(&guard.rule, guard.number, &mut field);
         code = patch_offline(&code, &doors, rule).unwrap();
         let hash = bank.env.crypto().sha256(&Bytes::from_slice(&bank.env, &code)).to_bytes();
         assert_eq!(hash, guard.after);

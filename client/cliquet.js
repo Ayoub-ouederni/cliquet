@@ -7,8 +7,8 @@ import { explain } from "./refusals.js";
 /** @typedef {import("./network.js").Network} Network */
 /** @typedef {import("@stellar/stellar-sdk").Keypair} Keypair */
 
-/** @typedef {{ function: string, amount_arg: number }} Door */
-/** @typedef {{ tag: "Close" } | { tag: "Cap", values: [bigint] }} Rule */
+/** @typedef {import("./rules.js").Rule} Rule */
+/** @typedef {{ function: string, arg: number }} Door `arg` is what the rule looks at, such as the amount */
 
 /**
  * @typedef {object} Config
@@ -21,11 +21,6 @@ import { explain } from "./refusals.js";
  */
 
 /** @typedef {{ tag: "Lift", values: [number] } | { tag: "Replace", values: [Uint8Array] } | { tag: "Configure", values: [Config] }} Action */
-
-/** @type {Rule} */
-export const CLOSE = { tag: "Close" };
-/** @param {bigint} total @returns {Rule} */
-export const cap = (total) => ({ tag: "Cap", values: [total] });
 
 /** A contract whose interface is read from its own Wasm. */
 export class Contract {

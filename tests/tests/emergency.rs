@@ -1,10 +1,10 @@
 //! The whole story, on three vaults: theft, emergency, honest users, hostile
 //! guardian.
 
-use cliquet::{Error, Rule};
+use cliquet::{Error, Period, Rule};
 use cliquet_tests::*;
-use soroban_sdk::testutils::{Address as _, MockAuth, MockAuthInvoke};
-use soroban_sdk::{vec, Address, Bytes, IntoVal};
+use soroban_sdk::testutils::{Address as _, Ledger as _, MockAuth, MockAuthInvoke};
+use soroban_sdk::{vec, Address, Bytes, IntoVal, Symbol};
 
 const BORROW: (&str, u32) = ("borrow", 1);
 const BORROW_TO: (&str, u32) = ("borrow_to", 2);
@@ -46,6 +46,33 @@ fn a_cap_is_a_total_not_a_limit_per_call() {
     assert!(borrow(1, 1_000 * UNIT).is_ok());
     assert_eq!(borrow(1, 1), reached);
     assert_eq!(bank.balance(&bank.thief), 2_000 * UNIT);
+}
+
+#[test]
+fn a_cap_per_period_fills_up_again_with_time() {
+    let bank = Bank::new(1);
+    let vault = &bank.vaults[0];
+    let day = 86_400;
+    let per_day = Rule::CapPer(1_000 * UNIT, Period::Seconds(day as u32));
+    bank.emergency(&[BORROW, BORROW_TO], per_day).unwrap();
+    let borrow = |n| bank.call(vault, "borrow", &bank.thief, n);
+    let wait = |seconds| {
+        let ledger = bank.env.ledger();
+        ledger.set_timestamp(ledger.timestamp() + seconds);
+    };
+    let reached = Err(Refusal::Contract(ERR_CAP_REACHED));
+    assert!(borrow(1_000 * UNIT).is_ok());
+    assert_eq!(borrow(1), reached);
+    assert_eq!(bank.borrow_to(vault, &bank.thief, 1), reached, "one counter for both doors");
+    // A quarter of a day later, a quarter of the cap, to the unit.
+    wait(day / 4);
+    assert_eq!(borrow(250 * UNIT + 1), reached);
+    assert!(borrow(250 * UNIT).is_ok());
+    // However long it waits, never more than the cap at once.
+    wait(30 * day);
+    assert_eq!(borrow(1_000 * UNIT + 1), reached);
+    assert!(borrow(1_000 * UNIT).is_ok());
+    assert_eq!(borrow(1), reached);
 }
 
 #[test]
@@ -122,6 +149,21 @@ fn a_hostile_guardian_is_refused_by_name() {
     assert_eq!(refused(&[("borrow", 2)], Rule::Cap(1)), Error::NoSuchArgument);
     assert_eq!(refused(&[BORROW], Rule::Cap(-1)), Error::BadCap);
     assert_eq!(refused(&[BORROW], Rule::Cap(1 << 55)), Error::BadCap);
+    let hour = Period::Seconds(3_600);
+    assert_eq!(refused(&[BORROW], Rule::CapPer(-1, hour)), Error::BadCap);
+    assert_eq!(refused(&[BORROW], Rule::CapPer(1, Period::Seconds(0))), Error::BadPeriod);
+    assert_eq!(refused(&[BORROW], Rule::CapPer(1, Period::Seconds(1 << 31))), Error::BadPeriod);
+    assert_eq!(refused(&[("borrow_to", 0)], Rule::Distinct(0)), Error::NoSuchArgument);
+    assert_eq!(refused(&[("borrow_to", 0)], Rule::Distinct(3)), Error::NoSuchArgument);
+
+    // A guard can only make the host calls the vault already makes. It reads
+    // the time, but not the number of the ledger, it compares nothing, and it
+    // takes no list.
+    assert_eq!(refused(&[BORROW], Rule::CapPer(1, Period::Ledgers(1))), Error::NoClock);
+    assert_eq!(refused(&[("borrow_to", 0)], Rule::Distinct(1)), Error::NoComparison);
+    let field = |name| Symbol::new(&bank.env, name);
+    assert_eq!(refused(&[BORROW], Rule::Without(field("amount"), 4)), Error::UnknownField);
+    assert_eq!(refused(&[BORROW], Rule::Without(field("Admin"), 4)), Error::NoLists);
 
     // Someone else's code, or the vault's with one byte changed.
     let foreign = artifact("cliquet");
@@ -145,7 +187,7 @@ fn strangers_and_forged_signatures_are_refused() {
     let env = &bank.env;
     let code = Bytes::from_slice(env, &bank.live_code());
     let hash = env.crypto().sha256(&code).to_bytes();
-    let doors = bank.doors(&[BORROW]);
+    let doors = doors_of(&bank.env, &[BORROW]);
     let witness = Some(bank.vaults[0].clone());
     let stranger = Address::generate(env);
     let r = bank.cliquet.try_emergency(&bank.tag, &stranger, &code, &doors, &Rule::Close, &witness);
@@ -180,7 +222,7 @@ fn the_witness_must_belong_to_the_fleet() {
     let loner =
         env.register(artifact("demo_vault").as_slice(), (bank.admin.clone(), bank.token.clone()));
     let code = Bytes::from_slice(env, &bank.live_code());
-    let doors = bank.doors(&[BORROW]);
+    let doors = doors_of(&bank.env, &[BORROW]);
     for witness in [loner, bank.token.clone(), Address::generate(env)] {
         let r = bank.cliquet.try_emergency(
             &bank.tag,

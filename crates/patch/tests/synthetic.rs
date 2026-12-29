@@ -33,8 +33,8 @@ fn run(module: &[u8], doors: &[Door], rule: Rule) -> Result<Vec<u8>, PatchError>
     Ok(out.1)
 }
 
-fn door(name: &str, amount_arg: u32) -> Door<'_> {
-    Door { name: name.as_bytes(), amount_arg }
+fn door(name: &str, arg: u32) -> Door<'_> {
+    Door { name: name.as_bytes(), arg }
 }
 
 const CAP: Rule = Rule::Cap { total: 1000, counter: 7 };
@@ -43,6 +43,31 @@ const STORAGE: &str = r#"
     (import "l" "0" (func $has (param i64 i64) (result i64)))
     (import "l" "1" (func $get (param i64 i64) (result i64)))
     (import "l" "_" (func $put (param i64 i64 i64) (result i64)))"#;
+
+/// Every other host call a guard can make.
+const THE_REST: &str = r#"
+    (import "x" "4" (func (result i64)))
+    (import "x" "3" (func (result i64)))
+    (import "x" "0" (func (param i64 i64) (result i64)))
+    (import "v" "3" (func (param i64) (result i64)))
+    (import "v" "1" (func (param i64 i64) (result i64)))
+    (import "m" "1" (func (param i64 i64) (result i64)))
+    (import "b" "j" (func (param i64 i64) (result i64)))"#;
+
+const FIELD: &[u8] = b"request_type";
+
+/// Every rule, with the numbers that take the most room.
+fn every_rule() -> [Rule<'static>; 6] {
+    let (total, counter) = (CAP_LIMIT - 1, COUNTER_LIMIT - 1);
+    [
+        Rule::Close,
+        Rule::Cap { total, counter },
+        Rule::CapPer { total, period: Period::Seconds(MAX_PERIOD), counter },
+        Rule::CapPer { total, period: Period::Ledgers(MAX_PERIOD - 1), counter },
+        Rule::Distinct { other: 0 },
+        Rule::Without { field: FIELD, value: u32::MAX },
+    ]
+}
 
 fn module(body: &str) -> Vec<u8> {
     wat::parse_str(format!("(module {body})")).unwrap()
@@ -127,7 +152,7 @@ fn refusals_have_names() {
 #[test]
 fn unsupported_shapes_are_refused() {
     let no_storage = module(r#"(func (export "f") (param i64) (result i64) local.get 0)"#);
-    assert_eq!(run(&no_storage, &[door("f", 0)], CAP), Err(PatchError::NoStorageImports));
+    assert_eq!(run(&no_storage, &[door("f", 0)], CAP), Err(PatchError::NoStorage));
     assert!(run(&no_storage, &[door("f", 0)], Rule::Close).is_ok());
 
     let raw = module(
@@ -149,13 +174,85 @@ fn unsupported_shapes_are_refused() {
 }
 
 #[test]
-fn largest_guard_fits() {
+fn largest_guards_fit() {
     let params = "i64 ".repeat(MAX_PARAMS as usize);
     let m = module(&format!(
-        r#"{STORAGE} (func (export "wide") (param {params}) (result i64) local.get 0)"#
+        r#"{STORAGE}{THE_REST} (memory 1)
+        (func (export "wide") (param {params}) (result i64) local.get 0)
+        (data (i32.const 65000) "request_type")"#
     ));
-    let rule = Rule::Cap { total: CAP_LIMIT - 1, counter: COUNTER_LIMIT - 1 };
-    run(&m, &[door("wide", MAX_PARAMS - 1)], rule).unwrap();
+    for rule in every_rule() {
+        run(&m, &[door("wide", MAX_PARAMS - 1)], rule).unwrap();
+    }
+}
+
+#[test]
+fn rules_that_ask_too_much_are_refused() {
+    let args = "(param i64 i64) (result i64) local.get 0";
+    let full = module(&format!(
+        r#"{STORAGE}{THE_REST} (memory 1) (func (export "f") {args})
+        (data (i32.const 8) "request_typo request_type")"#
+    ));
+    let bare = module(&format!(r#"{STORAGE} (func (export "f") {args})"#));
+    let f = [door("f", 0)];
+    let per = |period| Rule::CapPer { total: 1, period, counter: 0 };
+    let without = |field| Rule::Without { field, value: 4 };
+
+    for n in [0, MAX_PERIOD + 1] {
+        assert_eq!(run(&full, &f, per(Period::Seconds(n))), Err(PatchError::BadPeriod));
+        assert_eq!(run(&full, &f, per(Period::Ledgers(n))), Err(PatchError::BadPeriod));
+    }
+    let bad_cap = Rule::CapPer { total: CAP_LIMIT, period: Period::Seconds(1), counter: 0 };
+    assert_eq!(run(&full, &f, bad_cap), Err(PatchError::BadCap));
+    assert_eq!(run(&bare, &f, per(Period::Seconds(1))), Err(PatchError::NoClock));
+    assert_eq!(run(&bare, &f, per(Period::Ledgers(1))), Err(PatchError::NoClock));
+
+    assert_eq!(run(&bare, &f, Rule::Distinct { other: 1 }), Err(PatchError::NoComparison));
+    for other in [0, 2] {
+        let e = run(&full, &f, Rule::Distinct { other });
+        assert_eq!(e, Err(PatchError::NoSuchArgument), "itself, or nothing");
+    }
+
+    assert_eq!(run(&bare, &f, without(FIELD)), Err(PatchError::UnknownField), "no data at all");
+    for unknown in [&b""[..], b"request_types", &[b'a'; MAX_NAME + 1]] {
+        assert_eq!(run(&full, &f, without(unknown)), Err(PatchError::UnknownField));
+    }
+    let no_lists = module(&format!(
+        r#"{STORAGE} (memory 1) (func (export "f") {args}) (data (i32.const 0) "request_type")"#
+    ));
+    assert_eq!(run(&no_lists, &f, without(FIELD)), Err(PatchError::NoLists));
+}
+
+/// The name of a field is found wherever it is, and its address is right.
+#[test]
+fn names_are_found_in_memory() {
+    let address = |data: &str| {
+        let m = module(&format!(
+            r#"{STORAGE}{THE_REST} (memory 1)
+            (func (export "f") (param i64) (result i64) local.get 0) {data}"#
+        ));
+        let rule = Rule::Without { field: b"aab", value: 0 };
+        let after = run(&m, &[door("f", 0)], rule)?;
+        // The guard starts with its locals, then the address as a constant.
+        let guard = bodies(&after).pop().unwrap();
+        assert_eq!(guard[..4], [1, 2, 0x7e, 0x42]);
+        let value = guard[4..]
+            .iter()
+            .enumerate()
+            .take_while(|(i, _)| *i == 0 || guard[4 + i - 1] & 0x80 != 0);
+        Ok::<_, PatchError>(value.fold(0i64, |n, (i, b)| n | ((b & 0x7f) as i64) << (7 * i)) >> 32)
+    };
+    assert_eq!(address(r#"(data (i32.const 0) "aab")"#), Ok(0));
+    assert_eq!(address(r#"(data (i32.const 40000) "aaab")"#), Ok(40001));
+    assert_eq!(address(r#"(data (i32.const 9) "aa") (data (i32.const 70) "xaabaab")"#), Ok(71));
+    let far = format!(r#"(data (i32.const 1000) "{}aab")"#, "aa".repeat(300));
+    assert_eq!(address(&far), Ok(1600));
+    assert_eq!(
+        address(r#"(data (i32.const 9) "aa") (data (i32.const 11) "b")"#),
+        Err(PatchError::UnknownField),
+        "two pieces that touch are not searched as one"
+    );
+    assert_eq!(address(r#"(data "aab")"#), Err(PatchError::Malformed), "nowhere in memory yet");
 }
 
 /// Past 127 functions, indices take two bytes and every section size shifts.
@@ -176,19 +273,25 @@ fn index_width_changes() {
 
 #[test]
 fn truncated_or_corrupted_modules_never_panic() {
-    let m = two_doors();
-    for n in 0..m.len() {
-        let mut out = Out(&m[..n], Vec::new());
-        let r = patch(&Bytes(m[..n].to_vec()), &[door("alpha", 0)], CAP, &mut out);
-        // Cutting off the whole data section still leaves a valid module.
-        assert!(r.is_err() || wasmparser::validate(&m[..n]).is_ok());
-    }
-    for at in 0..m.len() {
-        for bit in 0..8 {
-            let mut bad = m.clone();
-            bad[at] ^= 1 << bit;
-            let mut out = Out(&bad, Vec::new());
-            let _ = patch(&Bytes(bad.clone()), &[door("alpha", 0)], CAP, &mut out);
+    let m = module(&format!(
+        r#"{STORAGE}{THE_REST} (memory 1)
+        (func $a (param i64 i64) (result i64) local.get 0) (export "alpha" (func $a))
+        (data (i32.const 9) "request_type")"#
+    ));
+    let doors = [door("alpha", 1)];
+    let attempt =
+        |bad: &[u8], rule| patch(&Bytes(bad.to_vec()), &doors, rule, &mut Out(bad, vec![]));
+    for rule in every_rule() {
+        for n in 0..m.len() {
+            // Cutting off the whole data section still leaves a valid module.
+            assert!(attempt(&m[..n], rule).is_err() || wasmparser::validate(&m[..n]).is_ok());
+        }
+        for at in 0..m.len() {
+            for bit in 0..8 {
+                let mut bad = m.clone();
+                bad[at] ^= 1 << bit;
+                let _ = attempt(&bad, rule);
+            }
         }
     }
 }

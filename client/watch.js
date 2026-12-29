@@ -17,7 +17,7 @@ import { balances } from "./token.js";
  * @property {number} drop the alarm rings when more than this share of a vault leaves, such as 0.1
  * @property {number} window within this many seconds
  * @property {import("./cliquet.js").Door[]} doors
- * @property {import("./cliquet.js").Rule} rule
+ * @property {import("./rules.js").Rule} rule
  */
 
 /** @typedef {{ vault: string | null, peak: bigint, held: bigint }} Alarm `vault` is null for all of them together */

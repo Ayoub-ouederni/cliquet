@@ -51,7 +51,7 @@ fn two_visitors_do_not_disturb_each_other() {
 
     // She closes her doors. His stay open, and he cannot touch hers.
     let code = Bytes::from_slice(env, &artifact("demo_vault"));
-    let doors = bank.doors(&[("borrow", 1)]);
+    let doors = doors_of(&bank.env, &[("borrow", 1)]);
     let close = Rule::Close;
     let refused = bank.cliquet.try_emergency(&hers.tag, &ben, &code, &doors, &close, &None);
     assert_eq!(refused, Err(Ok(cliquet::Error::NotGuardian)));

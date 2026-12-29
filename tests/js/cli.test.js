@@ -1,6 +1,7 @@
 // The command line, run as a team would, against a node on this computer.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -72,6 +73,29 @@ test("inspect and preview need no key", async () => {
   const { out } = await run(["preview", VAULT, "borrow", "--cap", "500"]);
   assert.match(out, /borrow capped at 500 in total: \d+ bytes more/);
   assert.match(out, /error 9003, CapReached/);
+  const daily = await run(["preview", VAULT, "borrow", "--cap", "500", "--per", "1d"]);
+  assert.match(daily.out, /borrow capped at 500 per day: \d+ bytes more/);
+});
+
+test("the rules made for contracts written by others", async (t) => {
+  const [comet, blend] = ["comet", "blend_pool"].map((name) => `tests/real/${name}.wasm`);
+  if (!existsSync(comet)) return t.skip("run `npm run fetch-real` first");
+  const swaps = ["swap_exact_amount_in", "swap_exact_amount_out"];
+  const inspected = (await result(["inspect", comet])).functions;
+  const swap = inspected.find((f) => f.function.startsWith(swaps[0]));
+  assert.deepEqual([swap.distinct, swap.per], [["token_in", "token_out"], ["ledgers"]]);
+  const both = await run(["preview", comet, ...swaps, "--distinct"]);
+  assert.match(both.out, /argument 0 and argument 2 are the same: \d+ bytes more/);
+  assert.match(both.out, /error 9004, SameArgument/);
+  // The same thing, said in full.
+  const named = swaps.map((name) => `${name}:token_in:token_out`);
+  const [short, long] = await Promise.all(
+    [swaps, named].map((doors) => result(["preview", comet, ...doors, "--distinct"])),
+  );
+  assert.equal(short.after, long.after);
+
+  const loans = ["preview", blend, "submit", "--without", "request_type=4"];
+  assert.match((await run(loans)).out, /submit refused when an item has request_type = 4/);
 });
 
 test("an emergency, from the first patch to the repair", async () => {
@@ -103,6 +127,10 @@ test("an emergency, from the first patch to the repair", async () => {
   const later = await preview("deposit", "--cap", "9_000");
   const { guard, code } = await result(["cap", tag, "9_000", "deposit"], guardian);
   assert.deepEqual([guard, code], [2, later]);
+  const daily = await preview("deposit", "--cap", "8_000", "--per", "12h");
+  const last = await result(["cap", tag, "8_000", "deposit", "--per", "12h"], guardian);
+  assert.deepEqual([last.guard, last.code], [3, daily]);
+  assert.equal((await result(["verify", tag])).guards, 2);
 });
 
 test("a refusal is named, and a mistake is explained", async () => {
@@ -115,6 +143,11 @@ test("a refusal is named, and a mistake is explained", async () => {
     [["cap", tag, "5", "upgrade"], people.guardian, /which argument is the amount/],
     [["status", "nobody"], null, /Refused: UnknownFleet/],
     [["dance"], null, /no command dance/],
+    [["cap", tag, "5", "borrow", "--per", "1w"], people.guardian, /1w is not a period/],
+    [["cap", tag, "5", "borrow", "--per", "9l"], people.guardian, /never reads that clock/],
+    [["distinct", tag, "borrow"], people.guardian, /which two arguments must differ/],
+    [["without", tag, "kind=4", "borrow"], people.guardian, /which argument is the list/],
+    [["preview", VAULT, "borrow", "--cap", "5", "--distinct"], null, /Choose one rule/],
     [["preview", VAULT, "borrow", "--cap", String(2n ** 64n + 5n)], null, /too large/],
   ];
   await Promise.all(

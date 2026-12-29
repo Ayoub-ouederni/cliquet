@@ -4,31 +4,24 @@
 //!
 //! Two identical vaults receive the same calls. One of them gets patched along
 //! the way. A small model of the rules, written separately from the engine,
-//! says what each guard should do.
+//! says what each guard should do. The rules that need more than an amount are
+//! compared the same way on the contracts they were made for: see `comet.rs`
+//! and `blend.rs`.
 
-use cliquet::Rule;
+use cliquet::{Period, Rule};
 use cliquet_tests::*;
-use soroban_sdk::{testutils::Address as _, Address, IntoVal, TryFromVal, Val, Vec};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger as _},
+    Address, IntoVal, TryFromVal, Val, Vec,
+};
 
-/// Small deterministic generator, so that a failure can be replayed.
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, sides: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % sides
-    }
-
-    fn amount(&mut self) -> i128 {
-        match self.roll(16) {
-            0 => -(self.roll(1000) as i128),
-            1 => 0,
-            2 => (self.roll(u64::MAX) as i128) << self.roll(60),
-            3 => cliquet_patch::CAP_LIMIT - 1 + self.roll(3) as i128,
-            _ => self.roll(6000) as i128,
-        }
+fn amount(dice: &mut Dice) -> i128 {
+    match dice.roll(16) {
+        0 => -(dice.roll(1000) as i128),
+        1 => 0,
+        2 => (dice.roll(u64::MAX) as i128) << dice.roll(60),
+        3 => cliquet_patch::CAP_LIMIT - 1 + dice.roll(3) as i128,
+        _ => dice.roll(6000) as i128,
     }
 }
 
@@ -38,22 +31,45 @@ const GUARDABLE: [(&str, u32); 5] =
 
 struct ModelGuard {
     doors: std::vec::Vec<(&'static str, u32)>,
-    cap: Option<i128>,
+    limit: Limit,
     used: i128,
+    /// When something last went through.
+    since: u64,
+}
+
+#[derive(Clone, Copy)]
+enum Limit {
+    Closed,
+    Total(i128),
+    /// So much every so many seconds, or ledgers.
+    Per(i128, i128, bool),
 }
 
 /// What the stack of guards should answer, newest guard first.
-fn expected(guards: &mut [ModelGuard], function: &str, args: &[Option<i128>]) -> Option<u32> {
+fn expected(
+    guards: &mut [ModelGuard],
+    function: &str,
+    args: &[Option<i128>],
+    clock: [u64; 2],
+) -> Option<u32> {
     let mut passed = vec![];
     for (i, g) in guards.iter().enumerate().rev() {
         let Some((_, arg)) = g.doors.iter().find(|(f, _)| *f == function) else { continue };
-        let Some(cap) = g.cap else { return Some(ERR_CLOSED) };
+        let (cap, used, now) = match g.limit {
+            Limit::Closed => return Some(ERR_CLOSED),
+            Limit::Total(cap) => (cap, g.used, 0),
+            Limit::Per(cap, period, ledgers) => {
+                let now = clock[ledgers as usize];
+                let gone = (now - g.since) as i128 * cap / period;
+                (cap, (g.used - gone).max(0), now)
+            }
+        };
         match args[*arg as usize] {
             Some(n) if (0..1 << 55).contains(&n) => {
-                if g.used + n > cap {
+                if used + n > cap {
                     return Some(ERR_CAP_REACHED);
                 }
-                passed.push((i, n));
+                passed.push((i, used + n, now));
             }
             _ => return Some(ERR_AMOUNT),
         }
@@ -64,13 +80,13 @@ fn expected(guards: &mut [ModelGuard], function: &str, args: &[Option<i128>]) ->
 }
 
 thread_local! {
-    static PENDING: std::cell::RefCell<std::vec::Vec<(usize, i128)>> = const { std::cell::RefCell::new(vec![]) };
+    static PENDING: std::cell::RefCell<std::vec::Vec<(usize, i128, u64)>> = const { std::cell::RefCell::new(vec![]) };
 }
 
 fn commit(guards: &mut [ModelGuard]) {
     PENDING.with(|p| {
-        for (i, n) in p.borrow().iter() {
-            guards[*i].used += n;
+        for (i, used, now) in p.borrow().iter() {
+            (guards[*i].used, guards[*i].since) = (*used, *now);
         }
     });
 }
@@ -113,29 +129,45 @@ fn story(seed: u64, tamper: Option<&dyn Fn(std::vec::Vec<u8>) -> std::vec::Vec<u
         if tamper.is_none() && step % 20 == 0 && dice.roll(4) > 0 {
             let first = dice.roll(3) as usize;
             let doors = GUARDABLE[first..first + 1 + dice.roll(2) as usize].to_vec();
-            let cap = (dice.roll(4) > 0).then(|| dice.roll(20_000) as i128);
-            let rule = cap.map_or(Rule::Close, Rule::Cap);
-            patched.emergency(&doors, rule).unwrap();
-            guards.push(ModelGuard { doors, cap, used: 0 });
+            let (cap, period) = (dice.roll(20_000) as i128, 1 + dice.roll(5_000) as u32);
+            let (doors, rule, limit) = match dice.roll(8) {
+                0 => (doors, Rule::Close, Limit::Closed),
+                1..=3 => (doors, Rule::Cap(cap), Limit::Total(cap)),
+                n => {
+                    let unit = if n < 6 { Period::Seconds } else { Period::Ledgers };
+                    let limit = Limit::Per(cap, period as i128, n >= 6);
+                    (doors, Rule::CapPer(cap, unit(period)), limit)
+                }
+            };
+            match patched.emergency(&doors, rule) {
+                Ok(_) => guards.push(ModelGuard { doors, limit, used: 0, since: 0 }),
+                // The vault reads the time, but never the number of the ledger.
+                Err(e) => {
+                    assert!(e == cliquet::Error::NoClock && matches!(limit, Limit::Per(.., true)))
+                }
+            }
         }
+        let later = dice.roll(3) * dice.roll(2_000);
+        env.ledger().set_timestamp(env.ledger().timestamp() + later);
 
         let (who, other) = (&people[dice.roll(3) as usize], &people[dice.roll(3) as usize]);
-        let n = dice.amount();
+        let n = amount(&mut dice);
         let function =
             ["deposit", "withdraw", "borrow", "borrow_to", "repay", "deposit_of", "debt_of"]
                 [dice.roll(7) as usize];
         let mut args: Vec<Val> = soroban_sdk::vec![env, who.to_val()];
-        let mut numbers = vec![None];
+        let mut seen = vec![None];
         if function == "borrow_to" {
             args.push_back(other.to_val());
-            numbers.push(None);
+            seen.push(None);
         }
         if !function.ends_with("_of") {
             args.push_back(n.into_val(env));
-            numbers.push(Some(n));
+            seen.push(Some(n));
         }
 
-        let should_refuse = expected(&mut guards, function, &numbers);
+        let clock = [env.ledger().timestamp(), env.ledger().sequence() as u64];
+        let should_refuse = expected(&mut guards, function, &seen, clock);
         let label = format!("seed {seed} step {step}: {function}({n})");
         let number = |r: Result<Val, Refusal>| r.map(|v| i128::try_from_val(env, &v).unwrap());
         let got = number(call(env, &target, function, args.clone()));
@@ -207,7 +239,7 @@ fn patched_and_original_agree_3() {
 
 /// A guard that lets everything through, on `borrow_to`.
 fn loose_guard(code: &[u8]) -> std::vec::Vec<u8> {
-    let door = [cliquet_patch::Door { name: b"borrow_to", amount_arg: 2 }];
+    let door = [cliquet_patch::Door { name: b"borrow_to", arg: 2 }];
     let rule = cliquet_patch::Rule::Cap { total: cliquet_patch::CAP_LIMIT - 1, counter: 0 };
     patch_offline(code, &door, rule).unwrap()
 }
@@ -233,7 +265,7 @@ fn broken_guards_are_caught() {
         edit(loose_guard(&code), &PASS_ARGUMENTS, &[0x20, 1, 0x20, 0, 0x20, 2, 0x10])
     });
     let refuses_too_much = violations(&|code| {
-        let door = [cliquet_patch::Door { name: b"withdraw", amount_arg: 1 }];
+        let door = [cliquet_patch::Door { name: b"withdraw", arg: 1 }];
         patch_offline(&code, &door, cliquet_patch::Rule::Cap { total: 100, counter: 0 }).unwrap()
     });
     println!(

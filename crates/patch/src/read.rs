@@ -1,7 +1,7 @@
 //! Sequential reader over a [`Source`], through a small window so that the
 //! contract never loads the whole module into its own memory.
 
-use crate::{PatchError, Source};
+use crate::{PatchError, Source, MAX_NAME};
 
 const WINDOW: usize = 256;
 
@@ -82,5 +82,37 @@ impl<'a, S: Source> Reader<'a, S> {
         }
         self.skip(len.saturating_sub(out.len()) as u32)?;
         Ok(len)
+    }
+
+    /// Reads a memory address, which Wasm writes as a signed number. Four bytes
+    /// reach 128 MiB, three times what the network gives a contract.
+    pub fn address(&mut self) -> Result<u32, PatchError> {
+        let mut value = 0u32;
+        for shift in [0, 7, 14, 21] {
+            let b = self.byte()?;
+            value |= ((b & 0x7f) as u32) << shift;
+            if b < 0x80 {
+                let negative = b & 0x40 != 0;
+                return if negative { Err(PatchError::Malformed) } else { Ok(value) };
+            }
+        }
+        Err(PatchError::Malformed)
+    }
+
+    /// Reads up to `size` bytes, until it has seen `text`, and tells where that
+    /// was among them. `text` has 1 to [`MAX_NAME`] bytes.
+    pub fn find(&mut self, size: u32, text: &[u8]) -> Result<Option<u32>, PatchError> {
+        let len = text.len();
+        // The last `len` bytes read, going round.
+        let mut recent = [0; MAX_NAME];
+        for i in 0..size as usize {
+            let b = self.byte()?;
+            recent[i % len] = b;
+            let complete = i + 1 >= len && b == text[len - 1];
+            if complete && (0..len).all(|k| recent[(i + 1 + k) % len] == text[k]) {
+                return Ok(Some((i + 1 - len) as u32));
+            }
+        }
+        Ok(None)
     }
 }

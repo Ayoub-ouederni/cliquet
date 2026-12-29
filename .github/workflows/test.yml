@@ -70,3 +70,8 @@ jobs:
       - run: curl --silent --fail --location "$CLI" | sudo tar --extract --gzip --directory /usr/local/bin
       - run: sh scripts/build.sh
       - run: git diff --exit-code --stat artifacts
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: artifacts
+          path: artifacts/*.wasm

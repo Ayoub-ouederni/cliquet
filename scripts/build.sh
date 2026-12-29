@@ -5,8 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 build() { stellar contract build --locked --out-dir artifacts "$@"; }
 
-# Panic messages name source files. Without the folders of this computer, any
-# other one gives the same bytes.
+# Panic messages name source files: leave out the folders of this computer.
 registry="${CARGO_HOME:-$HOME/.cargo}"
 anywhere="--remap-path-prefix=$registry=cargo --remap-path-prefix=$PWD=."
 

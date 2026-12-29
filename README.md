@@ -94,6 +94,7 @@ node bin/cliquet.js drill --network practice
 - **A second reader.** The page and the command line read patches with [code written apart from the engine](client/wasm.js). Flip any bit of a guard, and it either says so or shows the cap that changed.
 - **The worst guardian.** One who closes everything they can. Every depositor still leaves with all their money.
 - **The network's limits.** An emergency on a 130,000-byte contract takes under half of the instructions and memory a transaction may use. Writing the new code is what comes close, see the limits below.
+- **The compiled files.** At every push, a fresh Linux machine compiles the contracts and the engine again and gets the bytes in `artifacts/`, those of the test network.
 - **The page.** The whole visit, in Chromium and WebKit, on a computer and on a phone.
 
 An emergency costs what it costs to install code. On the test network we paid [3.7 XLM](https://stellar.expert/explorer/testnet/tx/37ec90494147e0d88ac438169369112f2a040c938c7d0cd69003f9c4d123cc09) for our 5.9 KB vault and [9.3 XLM](https://stellar.expert/explorer/testnet/tx/dbfc787675b27dbef1f3ca84f27cf8f8e1b3b086aa85a954ac900b7b44c00370) for Circle's 90 KB bridge, and under 0.1 XLM once the same patched code had been installed before. The main network asks for more, because code must be paid for longer there: 87 XLM for a 57 KB contract, in our simulation.

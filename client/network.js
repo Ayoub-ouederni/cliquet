@@ -150,8 +150,10 @@ export class Network {
    * Sends a call that the simulation refused, so that the refusal is on the
    * ledger for anyone to check. A refused simulation does not say which entries
    * the call needs, so `views` are read-only calls that touch the same ones.
-   * @param {Op} operation @param {Keypair} source @param {Op[]} views
-   * @returns {Promise<string>} the hash of the failed transaction
+   * @param {Op} operation with the authorizations it needs
+   * @param {Keypair} source @param {Op[]} views
+   * @returns {Promise<{ hash: string, code: number | null }>} the failed
+   *   transaction, and the error number the network gives for it
    */
   async record(operation, source, views) {
     const [account, ...sims] = await Promise.all([
@@ -174,7 +176,7 @@ export class Network {
     try {
       await this.#submit(tx);
     } catch (e) {
-      if (e instanceof Refused && e.hash) return e.hash;
+      if (e instanceof Refused && e.hash) return { hash: e.hash, code: e.code };
       throw e;
     }
     throw new Error("The call was refused a moment ago, and went through now.");
@@ -263,7 +265,8 @@ export class Network {
     });
     if (done.status === "NOT_FOUND") throw new Error(`No news of transaction ${hash}`);
     if (done.status === "FAILED") {
-      throw new Refused("The transaction was refused on the ledger.", { hash });
+      const code = contractError(done.diagnosticEventsXdr ?? []);
+      throw new Refused("The transaction was refused on the ledger.", { hash, code });
     }
     return {
       hash,
@@ -273,6 +276,20 @@ export class Network {
       fee: BigInt(done.resultXdr.feeCharged),
     };
   }
+}
+
+/**
+ * The contract error a failed transaction ended with. The network lists the
+ * events of a failure from the first to the last.
+ * @param {import("@stellar/stellar-sdk").xdr.DiagnosticEvent[]} events
+ */
+export function contractError(events) {
+  for (const { event } of events) {
+    const [kind, error] = /** @type {any} */ (event.body).v0.topics;
+    if (error?.type !== "scvError" || scValToNative(kind) !== "error") continue;
+    return error.error.type === "sceContract" ? Number(error.error.contractCode) : null;
+  }
+  return null;
 }
 
 /** Tries again when the connection fails, not when the answer is no. @template T @param {() => Promise<T>} ask */

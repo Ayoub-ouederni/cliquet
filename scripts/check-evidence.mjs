@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { contract, rpc } from "@stellar/stellar-sdk";
 import { GUARD_ERRORS } from "../client/refusals.js";
-import { TESTNET } from "../client/network.js";
+import { contractError, TESTNET } from "../client/network.js";
 import { artifact } from "../client/node.js";
 
 const HORIZON = "https://horizon-testnet.stellar.org";
@@ -29,9 +29,8 @@ async function check({ result, tx }) {
   }
   if (result === "ok") return seen.status === "SUCCESS" ? null : seen.status;
   if (seen.status !== "FAILED") return seen.status;
-  const events = JSON.stringify(seen.diagnosticEventsXdr ?? [], (_, v) => (typeof v === "bigint" ? String(v) : v));
-  const reasons = [...events.matchAll(/\{"error":\{"contract":(\d+)\}\}/g)].map((m) => Number(m[1]));
-  return reasons.includes(numbers.get(result)) ? null : `refused with ${reasons}, not ${result}`;
+  const code = contractError(seen.diagnosticEventsXdr ?? []);
+  return code === numbers.get(result) ? null : `refused with ${code}, not ${result}`;
 }
 
 const sent = stories.flatMap((story) => story.steps).filter((step) => step.tx);

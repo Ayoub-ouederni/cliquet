@@ -1,5 +1,5 @@
 {
-  "playedAt": "2026-12-29T06:24:32.445Z",
+  "playedAt": "2026-12-29T06:31:51.929Z",
   "cliquet": "CAPPIUOYSFZQSCAH2QYITATEWU7CDHGO5PL57Q3ABIFIPKPPDPBV72FD",
   "stories": [
     {
@@ -8,23 +8,23 @@
         {
           "what": "One fleet of three vaults opens, 2 500 XLM in each",
           "result": "ok",
-          "tx": "097bab292c0088947208dae6e5787eff01aec708a29dffe84019de33d72e254d",
-          "ledger": 6500350,
-          "feeXlm": 0.1257243
+          "tx": "43e10ab51674ace5fc71a37507303845a7659694064dfd8d12773b350c179029",
+          "ledger": 6500438,
+          "feeXlm": 0.1250488
         },
         {
           "what": "The thief borrows 800 XLM with no deposit",
           "result": "ok",
-          "tx": "2f32b1472a4d6ed848094b9518cfdb69665bc7c7c828580b25f022f402615cd5",
-          "ledger": 6500351,
-          "feeXlm": 0.0031686
+          "tx": "33499e616bce4dc7d8f96fb4a7c9d1b4a6f9619c80febf39a4b478f3aae0e5fd",
+          "ledger": 6500439,
+          "feeXlm": 0.003156
         },
         {
           "what": "The guardian caps both lending doors at 500 XLM in total, for all vaults",
           "result": "ok",
-          "tx": "37ec90494147e0d88ac438169369112f2a040c938c7d0cd69003f9c4d123cc09",
-          "ledger": 6500352,
-          "feeXlm": 3.6581849
+          "tx": "d82fcf08bc1730ec2754f9bfdd007c99e2c4aa5d3fde53f76873a6a8743e78b2",
+          "ledger": 6500440,
+          "feeXlm": 0.0501628
         },
         {
           "what": "All three vaults now run the exact bytes predicted before sending",
@@ -33,58 +33,58 @@
         {
           "what": "The thief takes 300 XLM, under the cap",
           "result": "ok",
-          "tx": "035930720b1473e6db227a8843e906ed5fd4dbb5fae9035e1e5cf8d1caf27227",
-          "ledger": 6500353,
-          "feeXlm": 0.0039146
-        },
-        {
-          "what": "Another 300 XLM from the same vault",
-          "result": "CapReached",
-          "tx": "63d0a3080fe401b4086ed7710765f625a60d7f008e8929e5c8950f7f72e7965f"
-        },
-        {
-          "what": "The same through the other door, borrow_to",
-          "result": "CapReached",
-          "tx": "4c2571e4a207d3c34310224bce9df2d807107bd44e3b44721ebdb277a1f9e2d5"
+          "tx": "308a5da0daeb04a881e631c832d34445b245353da1075f7d33ea1ea866476cfc",
+          "ledger": 6500441,
+          "feeXlm": 0.0039074
         },
         {
           "what": "A customer withdraws all 2 500 XLM from the third vault",
           "result": "ok",
-          "tx": "50efaeafc19dc0b3f1de89fd51407c128b86e7386aa7181034bcca1ff8fb782e",
-          "ledger": 6500356,
+          "tx": "e11f4066533bbb5fea66befe8910ed7610c3e868cfc3bcd3827a177f5ec9e1f9",
+          "ledger": 6500441,
           "feeXlm": 0.0008602
         },
         {
           "what": "The guardian closes withdrawals",
           "result": "ProtectedFunction",
-          "tx": "08182cfdc4858a287f3f8c5884f944c8ed7cf2e02e2fb324f51a5e7050c8fc1e"
+          "tx": "7078ab729fe28b0160962e19a657ef79828ebbc16a700b07d6f0c7f4b2c9f2e6"
+        },
+        {
+          "what": "Another 300 XLM from the same vault",
+          "result": "CapReached",
+          "tx": "bc726ed228d257c53e9064d66d4ba9c36a286afa4a92524ae880d22db94813a8"
         },
         {
           "what": "The guardian supplies code changed by one bit",
           "result": "WrongCode",
-          "tx": "926d3e1b544af455d4794b80ef2e7b862db9124cadfa3f723589caed440aaeb2"
+          "tx": "4b7c969088643a91c5c37a45da65d27c50a8baecd61f72f1da02da363aeddfa7"
         },
         {
           "what": "The guardian replays the code from before the patch",
           "result": "WrongCode",
-          "tx": "4fc60ad1c5a26a337fd9d4afad6ace7f2b3429bea5fcf58a8003bc4fc257e4d1"
+          "tx": "03c794d37b006c827c6367c28b4e2c5d5e508909e09964ab21fc6181bf82e5fb"
+        },
+        {
+          "what": "The same through the other door, borrow_to",
+          "result": "CapReached",
+          "tx": "97a72ce5b6f3cc41c3b06bd92fdda1f07b3dc2cea51260134be8b87a31d42ab8"
         },
         {
           "what": "The guardian asks to lift the patch",
           "result": "NotSigner",
-          "tx": "15880681013d5c61beb847b646088012c75205851b122ecc2e4766415c5ba5f7"
+          "tx": "300b07875e173e38bce5bb83616b1749c82599522f653592c2c1a9d426b4970e"
         },
         {
           "what": "The guardian may add a second patch with a higher cap",
           "result": "ok",
-          "tx": "054f58d22ace7e079bf5fcf3f9a88d6a7e6e2ffffefaf926e868ed5213f2a2ae",
-          "ledger": 6500361,
-          "feeXlm": 3.7659196
+          "tx": "578bcd6769afd8cd4d37870205b08d751923a9473d6abcaf31a5f7cd7ba9bd8d",
+          "ledger": 6500445,
+          "feeXlm": 0.0339882
         },
         {
           "what": "But the first cap still holds",
           "result": "CapReached",
-          "tx": "9fcda7bf8bfc28cb96a725abef1b0aabede18194de4ecc42842d41d386b7e3f6"
+          "tx": "27dc8ddd211109804135514867a85581c7751f47845dd82bacb6869bf71de3a2"
         }
       ]
     },
@@ -94,44 +94,44 @@
         {
           "what": "The guardian closes both lending doors",
           "result": "ok",
-          "tx": "4b8019f6c1bf79161a32ae4ce93d38c8142b3ad4b5d407a4b814294410a4413d",
-          "ledger": 6500351,
-          "feeXlm": 3.5424781
+          "tx": "df6eab0ace67cd8080b8e6674b7f092c472318ec039f7ffc6f77407578a49dc8",
+          "ledger": 6500439,
+          "feeXlm": 0.049199
         },
         {
           "what": "The thief borrows 1 XLM",
           "result": "DoorClosed",
-          "tx": "842bece8913977a4cead7c81593157cef57f898d5a99c5acc7f54834cae5be1e"
+          "tx": "aadbc968613f38a8ec27605b64b61d356706293f57b5935362afa460a8b5c1de"
         },
         {
           "what": "One signer proposes the repaired code",
           "result": "ok",
-          "tx": "f9eb6f1f082d186650a0f0601862696cd67b6dc23d7b3cb16e024c8b0fe31c2f",
-          "ledger": 6500353,
-          "feeXlm": 0.0279188
+          "tx": "3e7c036653778caf3f4538a73ef6c7bf2ecce9b1336289d3c49a5cab8b6e0122",
+          "ledger": 6500441,
+          "feeXlm": 0.0278501
         },
         {
           "what": "They try to install it alone",
           "result": "NotEnoughApprovals",
-          "tx": "f8f494f1b63d9df0091c91f35f26bf769cfad1b7c818ee4cca97e8e1480076dd"
+          "tx": "98ee3b462b9e4b70c66797acff556f95bb286fa857ca88924015743d86147821"
         },
         {
           "what": "The second signer approves, which starts the delay",
           "result": "ok",
-          "tx": "30c3d4ddb1a49fff47c5e8b853d9c587f1a71f56474be085ca35cca5d30eba4c",
-          "ledger": 6500355,
-          "feeXlm": 0.004056
+          "tx": "4d43f290aa568b8848ad9281d4fc1d84642d4230ff14c61298bfe8a2ab05118d",
+          "ledger": 6500443,
+          "feeXlm": 0.0040473
         },
         {
           "what": "They try before the delay is over",
           "result": "TooEarly",
-          "tx": "6070eec9cd6fbf25fd8088ddedc82327834cd0c6ff315eb20a62faf6358bbe85"
+          "tx": "ffb3363773596dba8731e11486ac2ef18468779dec0c0b653863496ef44e6f19"
         },
         {
           "what": "After the delay, the repaired code is installed",
           "result": "ok",
-          "tx": "048a4a29c1488080ffc800fa33a8b48d0606f9efa6257c8bf2a6c111e7e437dd",
-          "ledger": 6500361,
+          "tx": "cedc76c95387d8a2aaedd87808380e291b32a91fad7bd32e8a2e5394b869141f",
+          "ledger": 6500449,
           "feeXlm": 0.001235
         },
         {
@@ -141,7 +141,7 @@
         {
           "what": "The thief is now stopped by the vault itself",
           "result": "DepositBacksDebt",
-          "tx": "642ef275badf5e6deb502b1dd4be71e2fadeff1b77d5155e1426c165a503a442"
+          "tx": "d6a480d1f3f76784440ea04d86e4094e4939799258cedc0d77eb03e799c4a5fa"
         }
       ]
     },
@@ -151,48 +151,48 @@
         {
           "what": "A vault that has never heard of Cliquet is deployed",
           "result": "ok",
-          "tx": "bcff76a198ce748118628513b07a7b438324a0c2bae833cb2a09c4731bec26ca",
-          "ledger": 6500351,
-          "feeXlm": 0.0043234
+          "tx": "301aaf330411b54103f26f57a44d48a52ed31931eeb5a035b9ef8fa1e1d3bddd",
+          "ledger": 6500439,
+          "feeXlm": 0.0043017
         },
         {
           "what": "A customer deposits 3 000 XLM",
           "result": "ok",
-          "tx": "34c034387f6a965f6fc212607263c1f7cf8ce332d7119c4cf77d9cd10b8df1a8",
-          "ledger": 6500352,
-          "feeXlm": 0.0180932
+          "tx": "65882030635840422b2ab839b862c84727c608d7efc6bffa9e7f6de667a06cd5",
+          "ledger": 6500440,
+          "feeXlm": 0.0179963
         },
         {
           "what": "The thief borrows 700 XLM",
           "result": "ok",
-          "tx": "c8cc2d41c305bf35e46c2988a3b5b8dec92aad05b9aca5f881fde8d3758b2df9",
-          "ledger": 6500353,
-          "feeXlm": 0.0031344
+          "tx": "789ae8a2b805595046fff228f58a27150f5c38be4aa22cc94a6950a193bf3597",
+          "ledger": 6500441,
+          "feeXlm": 0.0031288
         },
         {
           "what": "The team caps lending at 200 XLM in its fleet",
           "result": "ok",
-          "tx": "e5e93323a0b43f385a1d040223a047121c15a9a3f0a394abaf221ca7b84a56a4",
-          "ledger": 6500354,
-          "feeXlm": 3.6466043
+          "tx": "dd1cce66f3f72fd95dee3a3a6a8fe1351b828838aa5ac1c70a81e54108dde316",
+          "ledger": 6500442,
+          "feeXlm": 0.0502668
         },
         {
           "what": "The vault joins the fleet through its own upgrade function",
           "result": "ok",
-          "tx": "c2982bd13b461c9264e9bc59205f06a1af03c79aded4b218a3bb1862f856e0a2",
-          "ledger": 6500355,
-          "feeXlm": 0.1598702
+          "tx": "8054d10c2d00d767e8b60c69d36c16f9e27127531a4018a9bafcd6db25e07585",
+          "ledger": 6500443,
+          "feeXlm": 0.0186968
         },
         {
           "what": "The thief borrows 700 XLM again",
           "result": "CapReached",
-          "tx": "fac954262e8e6c6f737c2b7f9d40ce77eeb5207e003489622259274745703f92"
+          "tx": "c7e8c6c10048e9a5fd3718bda0e359d197848028dccf0b93c21d30dbc40801bc"
         },
         {
           "what": "The customer withdraws all that is left, 2 300 XLM",
           "result": "ok",
-          "tx": "97b4dbc5f338a51b44cd5880ed32cb52666596383cc6eefdd72f705e4e5c42c2",
-          "ledger": 6500357,
+          "tx": "fd3f95c4068fec2a749486f65255bc7345bc82b6e131bc5917edbc273503ad9b",
+          "ledger": 6500445,
           "feeXlm": 0.0008602
         }
       ]
@@ -203,23 +203,23 @@
         {
           "what": "The bridge sends 100 test dollars",
           "result": "ok",
-          "tx": "c5307bb7560009b2cbceff5a19dfcf9dbfb57bf37c1570dc3b60d4aa2597e2cc",
-          "ledger": 6500356,
-          "feeXlm": 0.0422321
+          "tx": "b2ac6c0d843d6f567a5d657140e1feb9ad170d08fa1f82316d722fc2715ba3c2",
+          "ledger": 6500444,
+          "feeXlm": 0.0421299
         },
         {
           "what": "Its team opens a fleet for its 89 634 bytes of code",
           "result": "ok",
-          "tx": "cf273bfaaa486d0ba824bea81c12cad2ca949f5aff0702adc4f8ecb780f5a4f6",
-          "ledger": 6500357,
-          "feeXlm": 0.0341647
+          "tx": "b864c6bda89437edd7405d42761fd8872abe5807d6e44b05b4fabe8752a5e273",
+          "ledger": 6500445,
+          "feeXlm": 0.0341311
         },
         {
           "what": "The bridge joins, through Circle's own upgrade function",
           "result": "ok",
-          "tx": "0c8c61fc33f6b38283a0eb8c91644ebd00f282eeb9c9f4e7dcac56ddc9be289f",
-          "ledger": 6500358,
-          "feeXlm": 0.040423
+          "tx": "e49f0143d9243dc93be05d01d866fcec9a0ed95e5c609f7240e9188e986d31f3",
+          "ledger": 6500446,
+          "feeXlm": 0.0403232
         },
         {
           "what": "It still runs the same bytes",
@@ -228,21 +228,21 @@
         {
           "what": "An emergency caps what leaves at 1 000",
           "result": "ok",
-          "tx": "dbfc787675b27dbef1f3ca84f27cf8f8e1b3b086aa85a954ac900b7b44c00370",
-          "ledger": 6500359,
-          "feeXlm": 9.2914054
+          "tx": "6f0d452f0c6eed94b7d9c78a0206f872853f190cd6373c5cac8a5fa5931692ce",
+          "ledger": 6500447,
+          "feeXlm": 0.0319844
         },
         {
           "what": "600 leave",
           "result": "ok",
-          "tx": "5cf2c3800384a4e63313ac25b8932f7b7c0a0c64312778df7895f27d8a0affcd",
-          "ledger": 6500360,
-          "feeXlm": 25.4779202
+          "tx": "3337b49c23f12db30481b687f94cbdaeb843d0a296f5912b1e8efdee85ae33ec",
+          "ledger": 6500448,
+          "feeXlm": 0.0254971
         },
         {
           "what": "600 more",
           "result": "CapReached",
-          "tx": "c9c30210f977e42c491349db0d40b3cb638e2542fd1f5d58117027fe31754a19"
+          "tx": "71dfecba2a7ffed76f146e8c3a6748aeee0032e7a3f13cb75d4939f81cc375c3"
         }
       ]
     }

@@ -1,6 +1,6 @@
 // @ts-check
 /** The Cliquet contract, and any contract, from JavaScript. */
-import { Address, contract, hash, Operation } from "@stellar/stellar-sdk";
+import { Address, contract, hash, Operation, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { Refused } from "./network.js";
 import { explain } from "./refusals.js";
 
@@ -67,8 +67,31 @@ export class Contract {
    * @param {[string, object][]} views read-only calls that touch the same entries
    */
   record(fn, args, source, views) {
+    const call = (/** @type {any[]} */ values) =>
+      new xdr.InvokeContractArgs({
+        contractAddress: Address.fromString(this.id).toScAddress(),
+        functionName: fn,
+        args: values,
+      });
+    const values = this.spec.funcArgsToScVals(fn, args);
+    const signed = xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+      call(this.signedArgs(fn, values)),
+    );
+    const auth = new xdr.SorobanAuthorizationEntry({
+      credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+      rootInvocation: new xdr.SorobanAuthorizedInvocation({ function: signed, subInvocations: [] }),
+    });
+    const operation = Operation.invokeHostFunction({
+      func: xdr.HostFunction.hostFunctionTypeInvokeContract(call(values)),
+      auth: [auth],
+    });
     const like = views.map(([view, viewArgs]) => this.operation(view, viewArgs));
-    return this.network.record(this.operation(fn, args), source, like);
+    return this.network.record(operation, source, like);
+  }
+
+  /** What the caller signs: all the arguments, unless the contract says otherwise. @param {string} _fn @param {any[]} values */
+  signedArgs(_fn, values) {
+    return values;
   }
 
   /** Gives refusals the name the contract has for them. @template T @param {Promise<T>} call */
@@ -92,6 +115,13 @@ function unwrap(value) {
 }
 
 export class Cliquet extends Contract {
+  /** A guardian signs the hash of the code, not the code. @param {string} fn @param {any[]} values @override */
+  signedArgs(fn, values) {
+    if (fn !== "emergency") return values;
+    const [tag, , code, ...rest] = values;
+    return [tag, xdr.ScVal.scvBytes(sha256(scValToNative(code))), ...rest];
+  }
+
   /**
    * @param {Keypair} creator @param {string} name @param {Uint8Array} code
    * @param {Config} config

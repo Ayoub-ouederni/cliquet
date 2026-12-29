@@ -40,12 +40,14 @@ class Story {
     const answer = await contract.send(fn, args, key).then(
       () => "accepted",
       (e) => {
-        if (e instanceof Refused) return e.message;
+        if (e instanceof Refused) return e;
         throw e;
       },
     );
-    if (answer !== error) throw new Error(`${what}: expected ${error}, got ${answer}`);
-    this.#add({ what, result: error, tx: await contract.record(fn, args, key, views) });
+    if (answer.message !== error) throw new Error(`${what}: expected ${error}, got ${answer.message ?? answer}`);
+    const { hash, code } = await contract.record(fn, args, key, views);
+    if (code !== answer.code) throw new Error(`${what}: the ledger says ${code}, not ${answer.code} (${hash})`);
+    this.#add({ what, result: error, tx: hash });
   }
 
   check(what, truth) {
@@ -84,37 +86,40 @@ async function emergency() {
     codes.every((code) => same(code, predicted)) && same(hash, sha256(predicted)),
   );
 
-  await story.ok("The thief takes 300 XLM, under the cap", bank.steal(1, units(300)));
-  await story.refused(
-    "Another 300 XLM from the same vault", "CapReached",
-    bank.vaults[1], "borrow", borrow(300), thief, debt,
-  );
-  await story.refused(
-    "The same through the other door, borrow_to", "CapReached",
-    bank.vaults[1], "borrow_to", { ...borrow(300), to: thief.publicKey() }, thief, debt,
-  );
-  await story.ok("A customer withdraws all 2 500 XLM from the third vault", bank.withdraw(2, units(2_500)));
-
-  // The guardian turns bad.
+  // The thief, a customer and a guardian who turned bad, all at once.
+  const again = async () => {
+    await story.ok("The thief takes 300 XLM, under the cap", bank.steal(1, units(300)));
+    await story.refused(
+      "Another 300 XLM from the same vault", "CapReached",
+      bank.vaults[1], "borrow", borrow(300), thief, debt,
+    );
+    await story.refused(
+      "The same through the other door, borrow_to", "CapReached",
+      bank.vaults[1], "borrow_to", { ...borrow(300), to: thief.publicKey() }, thief, debt,
+    );
+  };
   const live = predicted;
   const evil = live.slice();
   evil[evil.length - 1] ^= 1;
-  const attempt = (code, doors, rule) => ({
-    tag: bank.tag, guardian: guardian.publicKey(), code, doors, rule, witness: undefined,
-  });
   const attempts = [
-    ["The guardian closes withdrawals", "ProtectedFunction", attempt(live, [WITHDRAW_DOOR], CLOSE)],
-    ["The guardian supplies code changed by one bit", "WrongCode", attempt(evil, LENDING_DOORS, CLOSE)],
-    ["The guardian replays the code from before the patch", "WrongCode", attempt(before, LENDING_DOORS, cap(units(9_000)))],
+    ["The guardian closes withdrawals", "ProtectedFunction", live, [WITHDRAW_DOOR]],
+    ["The guardian supplies code changed by one bit", "WrongCode", evil, LENDING_DOORS],
+    ["The guardian replays the code from before the patch", "WrongCode", before, LENDING_DOORS],
   ];
-  for (const [what, error, args] of attempts) {
-    await story.refused(what, error, cliquet, "emergency", args, guardian, [fleetView(bank.tag)]);
-  }
-  await story.refused(
-    "The guardian asks to lift the patch", "NotSigner", cliquet, "propose",
-    { tag: bank.tag, signer: guardian.publicKey(), action: { tag: "Lift", values: [0] } },
-    guardian, [fleetView(bank.tag)],
-  );
+  const misbehave = async () => {
+    const views = [fleetView(bank.tag), ["live_code", { tag: bank.tag }]];
+    for (const [what, error, code, doors] of attempts) {
+      const args = { tag: bank.tag, guardian: guardian.publicKey(), code, doors, rule: CLOSE, witness: undefined };
+      await story.refused(what, error, cliquet, "emergency", args, guardian, views);
+    }
+    const lift = { tag: bank.tag, signer: guardian.publicKey(), action: { tag: "Lift", values: [0] } };
+    await story.refused("The guardian asks to lift the patch", "NotSigner", cliquet, "propose", lift, guardian, views);
+  };
+  await Promise.all([
+    again(),
+    misbehave(),
+    story.ok("A customer withdraws all 2 500 XLM from the third vault", bank.withdraw(2, units(2_500))),
+  ]);
   await story.ok(
     "The guardian may add a second patch with a higher cap",
     bank.emergency(live, LENDING_DOORS, cap(units(9_000))),

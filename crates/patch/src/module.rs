@@ -169,7 +169,7 @@ impl Module {
 /// Locates every section. Custom sections (id 0) are skipped: the patch copies
 /// them along with everything else.
 fn sections<S: Source>(src: &S) -> Result<[Option<Section>; 14], PatchError> {
-    let mut r = Reader::new(src, 0, src.len());
+    let mut r = Reader::new(src, 0, src.size());
     for expected in MAGIC_AND_VERSION {
         if r.byte()? != expected {
             return Err(PatchError::Malformed);

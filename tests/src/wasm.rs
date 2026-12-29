@@ -23,7 +23,7 @@ pub fn patch_offline(
 ) -> Result<Vec<u8>, cliquet_patch::PatchError> {
     struct Live<'a>(&'a [u8]);
     impl cliquet_patch::Source for Live<'_> {
-        fn len(&self) -> u32 {
+        fn size(&self) -> u32 {
             self.0.len() as u32
         }
         fn read(&self, at: u32, out: &mut [u8]) {

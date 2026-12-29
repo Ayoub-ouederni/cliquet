@@ -1,6 +1,14 @@
 [workspace]
 resolver = "2"
-members = ["crates/patch", "contracts/adapter", "contracts/cliquet", "contracts/demo-vault", "tests"]
+members = [
+    "contracts/adapter",
+    "contracts/cliquet",
+    "contracts/demo-vault",
+    "contracts/playground",
+    "crates/patch",
+    "crates/patch-web",
+    "tests",
+]
 
 [workspace.package]
 version = "0.1.0"

@@ -7,7 +7,7 @@ mod wasm;
 
 use cliquet::{Config, Door, Rule};
 use soroban_sdk::{
-    testutils::{Address as _, BytesN as _},
+    testutils::{Address as _, BytesN as _, EnvTestConfig},
     token::{StellarAssetClient, TokenClient},
     vec, Address, Bytes, BytesN, ContractExecutable, ContractExecutableRef, Env, Error, IntoVal,
     InvokeError, String as SorobanString, Symbol, TryFromVal, Val, Vec as SorobanVec,
@@ -74,7 +74,7 @@ pub fn call(
 }
 
 pub fn bench_env() -> Env {
-    let env = Env::default();
+    let env = Env::new_with_config(EnvTestConfig { capture_snapshot_at_drop: false });
     env.mock_all_auths();
     env.cost_estimate().budget().reset_unlimited();
     env

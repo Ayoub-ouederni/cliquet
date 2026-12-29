@@ -9,7 +9,7 @@ use crate::{Door, Error, Rule};
 struct Live<'a>(&'a Bytes);
 
 impl Source for Live<'_> {
-    fn len(&self) -> u32 {
+    fn size(&self) -> u32 {
         self.0.len()
     }
 

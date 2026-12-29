@@ -10,5 +10,9 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 doctest = false
 
+[features]
+# Closes the hole: the real fix the team ships in the morning.
+fixed = []
+
 [dependencies]
 soroban-sdk = { workspace = true }

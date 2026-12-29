@@ -19,7 +19,7 @@ pub struct Reader<'a, S: Source> {
 impl<'a, S: Source> Reader<'a, S> {
     /// Reads `at..end`, or up to the end of the source if it comes first.
     pub fn new(src: &'a S, at: u32, end: u32) -> Self {
-        let end = end.min(src.len());
+        let end = end.min(src.size());
         Reader { src, window: [0; WINDOW], from: at, to: at, pos: at, end }
     }
 

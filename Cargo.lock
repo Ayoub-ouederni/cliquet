@@ -331,6 +331,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cliquet-patch-web"
+version = "0.1.0"
+dependencies = [
+ "cliquet-patch",
+]
+
+[[package]]
+name = "cliquet-playground"
+version = "0.1.0"
+dependencies = [
+ "cliquet",
+ "demo-vault",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "cliquet-tests"
 version = "0.1.0"
 dependencies = [

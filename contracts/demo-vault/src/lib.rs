@@ -106,10 +106,19 @@ impl Vault {
 
 impl Vault {
     /// THE HOLE. This should check that the borrower's deposit covers twice
-    /// the debt, as `withdraw` does. It only checks that the vault has the
-    /// money, so anyone can empty it with no deposit at all.
+    /// the debt, as `withdraw` does. Without the `fixed` feature it only checks
+    /// that the vault has the money, so anyone can empty it with no deposit at
+    /// all.
     fn lend(env: &Env, borrower: &Address, to: &Address, amount: i128) -> Result<i128, Error> {
         positive(amount)?;
+        #[cfg(feature = "fixed")]
+        {
+            let deposit = Self::deposit_of(env.clone(), borrower.clone());
+            let debt = Self::debt_of(env.clone(), borrower.clone());
+            if amount > deposit / 2 - debt {
+                return Err(Error::DepositBacksDebt);
+            }
+        }
         Self::pay(env, to, amount)?;
         Ok(Self::add(env, &Key::Debt(borrower.clone()), amount))
     }

@@ -6,7 +6,7 @@ use cliquet_patch::*;
 struct Bytes(Vec<u8>);
 
 impl Source for Bytes {
-    fn len(&self) -> u32 {
+    fn size(&self) -> u32 {
         self.0.len() as u32
     }
     fn read(&self, at: u32, out: &mut [u8]) {

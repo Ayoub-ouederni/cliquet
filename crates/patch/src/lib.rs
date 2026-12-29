@@ -50,7 +50,8 @@ pub const ERR_CAP_REACHED: u32 = 9003;
 
 /// Random access to the module being patched.
 pub trait Source {
-    fn len(&self) -> u32;
+    /// Size of the module in bytes.
+    fn size(&self) -> u32;
     /// Fills `out` with the bytes starting at `at`. Never called out of range.
     fn read(&self, at: u32, out: &mut [u8]);
 }
@@ -127,7 +128,7 @@ pub fn patch<S: Source, O: Sink>(
     write_functions(&module, targets, out);
     write_exports(&module, targets, out);
     write_code(&module, targets, bodies.as_slice(), out);
-    out.copy(module.code.end, src.len());
+    out.copy(module.code.end, src.size());
     Ok(())
 }
 

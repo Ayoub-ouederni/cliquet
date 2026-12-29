@@ -7,7 +7,7 @@
 //! transaction arrives, and only the operations of the demo are handled.
 //!
 //! It answers the same JSON-RPC calls as a public node, so the page, the
-//! command line and the bot cannot tell the difference. `server/local.js` is
+//! command line and the bot cannot tell the difference. `client/practice.js` is
 //! the other half: it moves the text in and out of this module.
 
 mod apply;

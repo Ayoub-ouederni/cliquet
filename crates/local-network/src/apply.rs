@@ -1,0 +1,286 @@
+//! Taking a signed transaction and changing the ledger.
+
+use ed25519_dalek::{Signature, VerifyingKey};
+use sha2::{Digest, Sha256};
+use soroban_env_host::e2e_invoke::{
+    entry_size_for_rent, invoke_host_function, InvokeHostFunctionResult, TtlLedgerEntryMeta,
+};
+use soroban_env_host::xdr::{
+    AccountId, DiagnosticEvent, Hash, InvokeHostFunctionOp, InvokeHostFunctionResult as OpResult,
+    LedgerEntry, LedgerKey, Limits, MuxedAccount, Operation, OperationBody, OperationResult,
+    OperationResultTr, PublicKey, ReadXdr, ScVal, SequenceNumber, SorobanTransactionData,
+    SorobanTransactionMetaExt, SorobanTransactionMetaV2, Transaction, TransactionEnvelope,
+    TransactionExt, TransactionMeta, TransactionMetaV4, TransactionResult, TransactionResultExt,
+    TransactionResultResult, TransactionSignaturePayload,
+    TransactionSignaturePayloadTaggedTransaction, TransactionV1Envelope, Uint256,
+};
+use soroban_env_host::xdr::{
+    CreateAccountOp, CreateAccountResult, ExtendFootprintTtlOp, ExtendFootprintTtlResult,
+    ExtensionPoint,
+};
+use soroban_env_host::HostError;
+
+use crate::ledger::{budget, xdr, Ledger};
+
+/// Same as the real network's lowest fee for one operation.
+const BASE_FEE: i64 = 100;
+
+/// A transaction that made it into a ledger.
+pub struct Outcome {
+    pub envelope: TransactionEnvelope,
+    pub result: TransactionResult,
+    pub meta: TransactionMeta,
+    pub diagnostics: Vec<DiagnosticEvent>,
+    pub success: bool,
+    pub ledger: u32,
+    pub time: u64,
+}
+
+/// What one operation did.
+struct Done {
+    result: OperationResultTr,
+    success: bool,
+    return_value: Option<ScVal>,
+    diagnostics: Vec<DiagnosticEvent>,
+}
+
+impl Done {
+    fn plain(result: OperationResultTr, success: bool) -> Done {
+        Done { result, success, return_value: None, diagnostics: vec![] }
+    }
+}
+
+/// Why a transaction does not even make it into a ledger.
+pub type Rejection = TransactionResultResult;
+
+pub fn hash(tx: &Transaction) -> Hash {
+    let payload = TransactionSignaturePayload {
+        network_id: Hash(Ledger::network_id()),
+        tagged_transaction: TransactionSignaturePayloadTaggedTransaction::Tx(tx.clone()),
+    };
+    Hash(Sha256::digest(xdr(&payload)).into())
+}
+
+fn account_id(account: &MuxedAccount) -> AccountId {
+    let key = match account {
+        MuxedAccount::Ed25519(key) => key.clone(),
+        MuxedAccount::MuxedEd25519(muxed) => muxed.ed25519.clone(),
+    };
+    AccountId(PublicKey::PublicKeyTypeEd25519(key))
+}
+
+fn signed_by(id: &AccountId, hash: &Hash, envelope: &TransactionV1Envelope) -> bool {
+    let AccountId(PublicKey::PublicKeyTypeEd25519(Uint256(key))) = id;
+    let Ok(key) = VerifyingKey::from_bytes(key) else { return false };
+    envelope.signatures.iter().any(|s| {
+        Signature::from_slice(s.signature.0.as_slice())
+            .is_ok_and(|signature| key.verify_strict(&hash.0, &signature).is_ok())
+    })
+}
+
+/// Checks a transaction, closes a ledger with it, and returns its hash.
+pub fn submit(ledger: &mut Ledger, envelope: TransactionEnvelope) -> Result<Hash, Rejection> {
+    let TransactionEnvelope::Tx(v1) = &envelope else {
+        return Err(TransactionResultResult::TxNotSupported);
+    };
+    let tx = v1.tx.clone();
+    let hash = hash(&tx);
+    if ledger.transactions.contains_key(&hash) {
+        return Ok(hash);
+    }
+    let source = account_id(&tx.source_account);
+    let mut account = ledger.account(&source).ok_or(TransactionResultResult::TxNoAccount)?;
+    if tx.seq_num.0 != account.seq_num.0 + 1 {
+        return Err(TransactionResultResult::TxBadSeq);
+    }
+    let owners = tx.operations.iter().filter_map(|o| o.source_account.as_ref()).map(account_id);
+    if !std::iter::once(source).chain(owners).all(|id| signed_by(&id, &hash, v1)) {
+        return Err(TransactionResultResult::TxBadAuth);
+    }
+
+    // The real network gives back what was set aside and not used. This one
+    // keeps it, so the fees it reports are a little high.
+    let resource_fee = match &tx.ext {
+        TransactionExt::V1(data) => data.resource_fee,
+        TransactionExt::V0 => 0,
+    };
+    let fee = resource_fee + BASE_FEE * tx.operations.len() as i64;
+    if i64::from(tx.fee) < fee {
+        return Err(TransactionResultResult::TxInsufficientFee);
+    }
+    if account.balance < fee {
+        return Err(TransactionResultResult::TxInsufficientBalance);
+    }
+
+    ledger.sequence += 1;
+    account.balance -= fee;
+    account.seq_num = SequenceNumber(tx.seq_num.0);
+    ledger.set_account(account);
+
+    let mut results = vec![];
+    let mut success = true;
+    let mut return_value = None;
+    let mut diagnostics = vec![];
+    for operation in tx.operations.iter() {
+        let done = match apply(ledger, &tx, operation, &hash) {
+            Some(done) => done,
+            None => return Err(TransactionResultResult::TxNotSupported),
+        };
+        success &= done.success;
+        return_value = done.return_value;
+        diagnostics = done.diagnostics;
+        results.push(OperationResult::OpInner(done.result));
+    }
+
+    let results = results.try_into().expect("as many as there are operations");
+    let result = TransactionResult {
+        fee_charged: fee,
+        result: match success {
+            true => TransactionResultResult::TxSuccess(results),
+            false => TransactionResultResult::TxFailed(results),
+        },
+        ext: TransactionResultExt::V0,
+    };
+    let meta = TransactionMeta::V4(TransactionMetaV4 {
+        ext: ExtensionPoint::V0,
+        tx_changes_before: Default::default(),
+        operations: Default::default(),
+        tx_changes_after: Default::default(),
+        soroban_meta: Some(SorobanTransactionMetaV2 {
+            ext: SorobanTransactionMetaExt::V0,
+            return_value,
+        }),
+        events: Default::default(),
+        diagnostic_events: Default::default(),
+    });
+    let (time, sequence) = (ledger.now, ledger.sequence);
+    let outcome = Outcome { envelope, result, meta, diagnostics, success, ledger: sequence, time };
+    ledger.transactions.insert(hash.clone(), outcome);
+    Ok(hash)
+}
+
+/// Returns `None` for operations this network does not handle.
+fn apply(ledger: &Ledger, tx: &Transaction, operation: &Operation, hash: &Hash) -> Option<Done> {
+    let source = account_id(operation.source_account.as_ref().unwrap_or(&tx.source_account));
+    match (&operation.body, &tx.ext) {
+        (OperationBody::CreateAccount(op), _) => Some(create_account(ledger, &source, op)),
+        (OperationBody::ExtendFootprintTtl(op), TransactionExt::V1(data)) => {
+            Some(extend(ledger, op, data))
+        }
+        (OperationBody::InvokeHostFunction(op), TransactionExt::V1(data)) => {
+            let mut diagnostics = vec![];
+            let invoked = invoke(ledger, &source, op, data, hash, &mut diagnostics);
+            let value = invoked.ok().and_then(|done| {
+                let value = done.encoded_invoke_result.as_ref().ok()?;
+                let value = ScVal::from_xdr(value, Limits::none()).ok()?;
+                commit(ledger, &done);
+                Some(value)
+            });
+            let result = match &value {
+                Some(value) => OpResult::Success(Hash(Sha256::digest(xdr(value)).into())),
+                None => OpResult::Trapped,
+            };
+            Some(Done {
+                result: OperationResultTr::InvokeHostFunction(result),
+                success: value.is_some(),
+                return_value: value,
+                diagnostics,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn create_account(ledger: &Ledger, source: &AccountId, op: &CreateAccountOp) -> Done {
+    let payer = ledger.account(source).filter(|a| a.balance > op.starting_balance);
+    let result = match payer {
+        None => CreateAccountResult::Underfunded,
+        Some(mut payer) => match ledger.create_account(op.destination.clone(), op.starting_balance)
+        {
+            false => CreateAccountResult::AlreadyExist,
+            true => {
+                payer.balance -= op.starting_balance;
+                ledger.set_account(payer);
+                CreateAccountResult::Success
+            }
+        },
+    };
+    let success = result == CreateAccountResult::Success;
+    Done::plain(OperationResultTr::CreateAccount(result), success)
+}
+
+fn extend(ledger: &Ledger, op: &ExtendFootprintTtlOp, data: &SorobanTransactionData) -> Done {
+    for key in data.resources.footprint.read_only.iter() {
+        ledger.entries.live_until(key, ledger.sequence + op.extend_to);
+    }
+    let result = ExtendFootprintTtlResult::Success;
+    Done::plain(OperationResultTr::ExtendFootprintTtl(result), true)
+}
+
+fn invoke(
+    ledger: &Ledger,
+    source: &AccountId,
+    op: &InvokeHostFunctionOp,
+    data: &SorobanTransactionData,
+    hash: &Hash,
+    diagnostics: &mut Vec<DiagnosticEvent>,
+) -> Result<InvokeHostFunctionResult, HostError> {
+    let config = &ledger.config;
+    let limit = u64::from(data.resources.instructions).min(config.tx_max_instructions as u64);
+
+    let footprint = &data.resources.footprint;
+    let sizes = budget(config, u64::MAX, u64::MAX);
+    let entries = footprint
+        .read_only
+        .iter()
+        .chain(footprint.read_write.iter())
+        .map(|key| {
+            let Some((entry, live_until)) = ledger.entries.get(key) else {
+                return Ok((None, None));
+            };
+            let bytes = xdr(&*entry);
+            let size = entry_size_for_rent(&sizes, &entry, bytes.len() as u32)?;
+            let ttl = live_until.map(|live_until_ledger| TtlLedgerEntryMeta {
+                live_until_ledger,
+                entry_size_for_rent: size,
+            });
+            Ok((Some(bytes), ttl))
+        })
+        .collect::<Result<Vec<_>, HostError>>()?;
+
+    invoke_host_function(
+        &budget(config, limit, config.tx_memory_limit.into()),
+        true,
+        xdr(&op.host_function),
+        xdr(&data.resources),
+        &[],
+        xdr(source),
+        op.auth.iter().map(xdr).collect::<Vec<_>>().into_iter(),
+        ledger.info(),
+        entries.into_iter(),
+        Sha256::digest(hash.0).to_vec(),
+        diagnostics,
+        None,
+        Some(ledger.modules()),
+    )
+}
+
+/// Writes what a successful call changed.
+fn commit(ledger: &Ledger, done: &InvokeHostFunctionResult) {
+    for change in &done.ledger_changes {
+        let key = LedgerKey::from_xdr(&change.encoded_key, Limits::none()).expect("a key");
+        let live_until = change.ttl_change.as_ref().map(|ttl| ttl.new_live_until_ledger);
+        match (&change.encoded_new_value, change.read_only) {
+            (Some(value), _) => {
+                let entry = LedgerEntry::from_xdr(value, Limits::none()).expect("an entry");
+                ledger.write(&key, entry, live_until);
+            }
+            (None, false) => ledger.entries.remove(&key),
+            (None, true) => {
+                if let Some(live_until) = live_until {
+                    ledger.entries.live_until(&key, live_until);
+                }
+            }
+        }
+    }
+}

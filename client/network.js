@@ -161,14 +161,21 @@ export class Network {
       ...views.map((view) => this.simulate(view)),
     ]);
     const all = sims.map((sim) => sim.transactionData.build());
-    const keys = all.flatMap((d) => [...d.resources.footprint.readOnly, ...d.resources.footprint.readWrite]);
+    const keys = all.flatMap((d) => [
+      ...d.resources.footprint.readOnly,
+      ...d.resources.footprint.readWrite,
+    ]);
     const unique = new Map(keys.map((key) => [String(key.toXdr("base64")), key]));
     const total = (/** @type {(r: any) => number} */ of) =>
       all.reduce((sum, d) => sum + Number(of(d.resources)), 0);
     const fee = 5_000_000n + 3n * sims.reduce((sum, sim) => sum + BigInt(sim.minResourceFee), 0n);
     const data = new SorobanDataBuilder()
       .setReadOnly([...unique.values()])
-      .setResources(2 * total((r) => r.instructions) + 10_000_000, total((r) => r.diskReadBytes) + 5_000, 0)
+      .setResources(
+        2 * total((r) => r.instructions) + 10_000_000,
+        total((r) => r.diskReadBytes) + 5_000,
+        0,
+      )
       .setResourceFee(fee)
       .build();
     const tx = this.#build(account, [operation], { fee: Number(fee), data });
@@ -191,7 +198,9 @@ export class Network {
     const account = await this.#account(source.publicKey());
     const operations = [Operation.extendFootprintTtl({ extendTo: ledgers })];
     const data = new SorobanDataBuilder().setReadOnly(keys).build();
-    const sim = await this.server.simulateTransaction(this.#build(account, operations, { fee: 0, data }));
+    const sim = await this.server.simulateTransaction(
+      this.#build(account, operations, { fee: 0, data }),
+    );
     if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
     const tx = this.#build(await this.#account(source.publicKey()), operations, {
       fee: Number(sim.minResourceFee),
@@ -226,9 +235,7 @@ export class Network {
         if (credentials.type !== "sorobanCredentialsAddress") return entry;
         const owner = Address.fromScAddress(credentials.address.address).toString();
         const signer = signers.find((s) => s.publicKey() === owner);
-        return signer
-          ? authorizeEntry(entry, signer, validUntil, this.settings.passphrase)
-          : entry;
+        return signer ? authorizeEntry(entry, signer, validUntil, this.settings.passphrase) : entry;
       }),
     );
     const func = /** @type {any} */ (operation.body).value.hostFunction;

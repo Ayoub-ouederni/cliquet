@@ -8,7 +8,10 @@
  */
 export const GUARD_ERRORS = {
   9001: { name: "DoorClosed", meaning: "A guardian closed this function." },
-  9002: { name: "UnreadableAmount", meaning: "The guard could not read this amount as a number it can count." },
+  9002: {
+    name: "UnreadableAmount",
+    meaning: "The guard could not read this amount as a number it can count.",
+  },
   9003: { name: "CapReached", meaning: "This would go over the total a guardian allowed." },
 };
 

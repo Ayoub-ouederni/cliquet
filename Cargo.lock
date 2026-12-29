@@ -31,6 +31,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyhow"
+version = "1.0.105"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
+[[package]]
 name = "arbitrary"
 version = "1.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -320,6 +326,17 @@ name = "cliquet-adapter"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
+]
+
+[[package]]
+name = "cliquet-local-network"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "serde_json",
+ "sha2",
+ "soroban-env-host",
+ "soroban-simulation",
 ]
 
 [[package]]
@@ -1871,6 +1888,19 @@ dependencies = [
  "soroban-spec-rust",
  "stellar-xdr",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "soroban-simulation"
+version = "30.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff15803efacee8d6c06bfd58c66bbc3a3e487d65846634c3cb09cc85dbbfc323"
+dependencies = [
+ "anyhow",
+ "rand",
+ "soroban-env-host",
+ "static_assertions",
+ "thiserror",
 ]
 
 [[package]]

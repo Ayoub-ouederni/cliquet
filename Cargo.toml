@@ -5,6 +5,7 @@ members = [
     "contracts/cliquet",
     "contracts/demo-vault",
     "contracts/playground",
+    "crates/local-network",
     "crates/patch",
     "crates/patch-web",
     "tests",
@@ -29,6 +30,11 @@ debug-assertions = false
 panic = "abort"
 codegen-units = 1
 lto = true
+
+# The practice network carries the whole engine: small matters more than fast.
+[profile.practice]
+inherits = "release"
+opt-level = "s"
 
 # The tests run contracts in the Soroban host: an unoptimised interpreter would
 # make them crawl.

@@ -17,4 +17,8 @@ build --package cliquet-playground
 cargo build --locked --release --target wasm32v1-none --package cliquet-patch-web
 cp target/wasm32v1-none/release/cliquet_patch_web.wasm artifacts/patch_engine.wasm
 
+# Not a contract either: a whole Stellar network, for playing offline.
+cargo build --locked --profile practice --target wasm32-unknown-unknown --package cliquet-local-network
+cp target/wasm32-unknown-unknown/practice/cliquet_local_network.wasm artifacts/local_network.wasm
+
 (cd artifacts && shasum -a 256 -- *.wasm | tee SHA256SUMS)

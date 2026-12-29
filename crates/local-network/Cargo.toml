@@ -1,0 +1,18 @@
+[package]
+name = "cliquet-local-network"
+description = "A Stellar network in one process, for playing the demo without internet."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+ed25519-dalek = "2"
+serde_json = "1"
+sha2 = "0.10"
+soroban-env-host = { version = "=30.0.1", features = ["recording_mode"] }
+soroban-simulation = "=30.0.1"

@@ -16,7 +16,8 @@ const server = new rpc.Server(TESTNET.rpcUrl);
 
 const numbers = new Map(Object.entries(GUARD_ERRORS).map(([n, e]) => [e.name, Number(n)]));
 for (const name of ["cliquet", "demo_vault"]) {
-  for (const e of contract.Spec.fromWasm(artifact(name)).errorCases()) numbers.set(String(e.name), e.value);
+  for (const e of contract.Spec.fromWasm(artifact(name)).errorCases())
+    numbers.set(String(e.name), e.value);
 }
 
 async function check({ result, tx }) {
@@ -34,7 +35,9 @@ async function check({ result, tx }) {
 }
 
 const sent = stories.flatMap((story) => story.steps).filter((step) => step.tx);
-const problems = (await Promise.all(sent.map(async (s) => [s, await check(s)]))).filter(([, p]) => p);
+const problems = (await Promise.all(sent.map(async (s) => [s, await check(s)]))).filter(
+  ([, p]) => p,
+);
 for (const [step, problem] of problems) console.error(`${step.what} (${step.tx}): ${problem}`);
 console.log(`${sent.length - problems.length} of ${sent.length} transactions are as described`);
 process.exit(problems.length ? 1 : 0);

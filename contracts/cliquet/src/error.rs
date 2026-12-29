@@ -1,0 +1,63 @@
+use cliquet_patch::PatchError;
+use soroban_sdk::contracterror;
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Error {
+    // Opening a fleet
+    UnknownFleet = 1,
+    FleetExists = 2,
+    /// Fleet names are 1 to 32 characters among `a-z`, `0-9` and `-`.
+    BadName = 3,
+    /// There must be 1 to 8 distinct guardians.
+    BadGuardians = 4,
+    /// There must be 1 to 16 distinct signers, and a threshold they can reach.
+    BadSigners = 5,
+    /// The delay is longer than 30 days.
+    BadDelay = 6,
+    /// At least one function must stay out of reach of the guardians.
+    NothingProtected = 7,
+    /// A protected function does not exist in the code. Probably a typo.
+    ProtectedNotFound = 8,
+
+    // Emergencies
+    NotGuardian = 20,
+    /// The code supplied is not the code the fleet runs.
+    WrongCode = 21,
+    /// The function is out of reach of the guardians.
+    ProtectedFunction = 22,
+    /// The fleet already has the maximum number of guards.
+    TooManyGuards = 23,
+    /// The witness does not run the fleet's code.
+    NotInFleet = 24,
+
+    // Building the patch
+    MalformedCode = 40,
+    /// A patch covers 1 to 8 doors.
+    BadDoorCount = 41,
+    DuplicateDoor = 42,
+    UnknownFunction = 43,
+    UnsupportedSignature = 44,
+    /// The function has no argument at that position.
+    NoSuchArgument = 45,
+    /// The cap is negative or 2^55 or more.
+    BadCap = 46,
+    /// The contract never uses storage, so a cap has nowhere to count.
+    NoStorage = 47,
+}
+
+impl From<PatchError> for Error {
+    fn from(e: PatchError) -> Self {
+        match e {
+            PatchError::Malformed => Error::MalformedCode,
+            PatchError::DoorCount => Error::BadDoorCount,
+            PatchError::DuplicateDoor => Error::DuplicateDoor,
+            PatchError::UnknownFunction => Error::UnknownFunction,
+            PatchError::UnsupportedSignature => Error::UnsupportedSignature,
+            PatchError::NoSuchArgument => Error::NoSuchArgument,
+            PatchError::BadCap => Error::BadCap,
+            PatchError::BadCounter => Error::TooManyGuards,
+            PatchError::NoStorageImports => Error::NoStorage,
+        }
+    }
+}

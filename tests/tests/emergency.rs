@@ -1,0 +1,243 @@
+//! The whole story, on three vaults: theft, emergency, honest users, hostile
+//! guardian.
+
+use cliquet::{Error, Rule};
+use cliquet_tests::*;
+use soroban_sdk::testutils::{Address as _, MockAuth, MockAuthInvoke};
+use soroban_sdk::{vec, Address, Bytes, IntoVal};
+
+const BORROW: (&str, u32) = ("borrow", 1);
+const BORROW_TO: (&str, u32) = ("borrow_to", 2);
+
+#[test]
+fn the_hole_is_real() {
+    let bank = Bank::new(1);
+    bank.call(&bank.vaults[0], "borrow", &bank.thief, 10_000 * UNIT).unwrap();
+    assert_eq!(bank.balance(&bank.thief), 10_000 * UNIT);
+    assert_eq!(bank.balance(&bank.vaults[0]), 0);
+}
+
+#[test]
+fn one_call_closes_a_door_on_the_whole_fleet() {
+    let bank = Bank::new(3);
+    bank.emergency(&[BORROW, BORROW_TO], Rule::Close).unwrap();
+    for vault in &bank.vaults {
+        let refused = Err(Refusal::Contract(ERR_CLOSED));
+        assert_eq!(bank.call(vault, "borrow", &bank.thief, UNIT), refused);
+        assert_eq!(bank.borrow_to(vault, &bank.thief, UNIT), refused);
+        bank.call(vault, "withdraw", &bank.alice, 10_000 * UNIT).unwrap();
+    }
+    assert_eq!(bank.balance(&bank.alice), 30_000 * UNIT);
+    assert_eq!(bank.balance(&bank.thief), 0);
+}
+
+#[test]
+fn a_cap_is_a_total_not_a_limit_per_call() {
+    let bank = Bank::new(2);
+    bank.emergency(&[BORROW], Rule::Cap(1_000 * UNIT)).unwrap();
+    let borrow = |vault: usize, n| bank.call(&bank.vaults[vault], "borrow", &bank.thief, n);
+    let reached = Err(Refusal::Contract(ERR_CAP_REACHED));
+    assert!(borrow(0, 600 * UNIT).is_ok());
+    assert!(borrow(0, 300 * UNIT).is_ok());
+    assert_eq!(borrow(0, 200 * UNIT), reached);
+    assert!(borrow(0, 100 * UNIT).is_ok());
+    assert_eq!(borrow(0, 1), reached);
+    // Each vault counts for itself.
+    assert!(borrow(1, 1_000 * UNIT).is_ok());
+    assert_eq!(borrow(1, 1), reached);
+    assert_eq!(bank.balance(&bank.thief), 2_000 * UNIT);
+}
+
+#[test]
+fn doors_of_one_patch_share_one_counter() {
+    let bank = Bank::new(1);
+    bank.emergency(&[BORROW, BORROW_TO], Rule::Cap(1_000 * UNIT)).unwrap();
+    let vault = &bank.vaults[0];
+    assert!(bank.call(vault, "borrow", &bank.thief, 700 * UNIT).is_ok());
+    assert_eq!(
+        bank.borrow_to(vault, &bank.thief, 400 * UNIT),
+        Err(Refusal::Contract(ERR_CAP_REACHED))
+    );
+    assert!(bank.borrow_to(vault, &bank.thief, 300 * UNIT).is_ok());
+    assert_eq!(bank.balance(&bank.thief), 1_000 * UNIT);
+}
+
+#[test]
+fn amounts_a_guard_cannot_read_are_refused() {
+    let bank = Bank::new(1);
+    bank.emergency(&[BORROW], Rule::Cap(cliquet_patch::CAP_LIMIT - 1)).unwrap();
+    for amount in [-1, i128::MIN, i128::MAX, 1 << 55, 1 << 56, 1 << 64, 1 << 100] {
+        assert_eq!(
+            bank.call(&bank.vaults[0], "borrow", &bank.thief, amount),
+            Err(Refusal::Contract(ERR_AMOUNT)),
+            "{amount}"
+        );
+    }
+}
+
+#[test]
+fn a_failed_call_does_not_use_up_the_cap() {
+    let bank = Bank::new(1);
+    let vault = &bank.vaults[0];
+    bank.call(vault, "withdraw", &bank.alice, 9_500 * UNIT).unwrap();
+    bank.emergency(&[BORROW], Rule::Cap(1_000 * UNIT)).unwrap();
+    // The vault itself refuses: only 500 left.
+    let not_enough = Err(Refusal::Contract(3));
+    assert_eq!(bank.call(vault, "borrow", &bank.thief, 900 * UNIT), not_enough);
+    assert_eq!(bank.call(vault, "borrow", &bank.thief, 900 * UNIT), not_enough);
+    assert!(bank.call(vault, "borrow", &bank.thief, 500 * UNIT).is_ok());
+}
+
+#[test]
+fn the_cap_can_only_go_down() {
+    let bank = Bank::new(1);
+    bank.emergency(&[BORROW], Rule::Cap(1_000 * UNIT)).unwrap();
+    // Accepted, and useless: the new guard calls the old one.
+    bank.emergency(&[BORROW], Rule::Cap(9_000 * UNIT)).unwrap();
+    assert_eq!(
+        bank.call(&bank.vaults[0], "borrow", &bank.thief, 5_000 * UNIT),
+        Err(Refusal::Contract(ERR_CAP_REACHED))
+    );
+    bank.emergency(&[BORROW], Rule::Cap(100 * UNIT)).unwrap();
+    assert!(bank.call(&bank.vaults[0], "borrow", &bank.thief, 100 * UNIT).is_ok());
+    assert_eq!(
+        bank.call(&bank.vaults[0], "borrow", &bank.thief, 1),
+        Err(Refusal::Contract(ERR_CAP_REACHED))
+    );
+}
+
+#[test]
+fn a_hostile_guardian_is_refused_by_name() {
+    let bank = Bank::new(1);
+    let original = bank.live_code();
+    let refused = |doors: &[(&str, u32)], rule| bank.emergency(doors, rule).unwrap_err();
+
+    for function in ["withdraw", "repay", "__constructor", "__check_auth", "__anything"] {
+        assert_eq!(refused(&[(function, 1)], Rule::Close), Error::ProtectedFunction);
+        assert_eq!(refused(&[BORROW, (function, 1)], Rule::Cap(0)), Error::ProtectedFunction);
+    }
+    assert_eq!(refused(&[("steal", 0)], Rule::Close), Error::UnknownFunction);
+    assert_eq!(refused(&[], Rule::Close), Error::BadDoorCount);
+    assert_eq!(refused(&[BORROW, BORROW], Rule::Close), Error::DuplicateDoor);
+    assert_eq!(refused(&[("borrow", 2)], Rule::Cap(1)), Error::NoSuchArgument);
+    assert_eq!(refused(&[BORROW], Rule::Cap(-1)), Error::BadCap);
+    assert_eq!(refused(&[BORROW], Rule::Cap(1 << 55)), Error::BadCap);
+
+    // Someone else's code, or the vault's with one byte changed.
+    let foreign = artifact("cliquet");
+    let mut tampered = original.clone();
+    *tampered.last_mut().unwrap() ^= 1;
+    for code in [&foreign, &tampered] {
+        let r = bank.emergency_with(code, &[BORROW], Rule::Close);
+        assert_eq!(r, Err(Error::WrongCode));
+    }
+
+    // Replaying the original code would drop the guard.
+    bank.emergency(&[BORROW], Rule::Close).unwrap();
+    let r = bank.emergency_with(&original, &[BORROW_TO], Rule::Close);
+    assert_eq!(r, Err(Error::WrongCode));
+    assert_eq!(bank.cliquet.fleet(&bank.tag).guards.len(), 1);
+}
+
+#[test]
+fn strangers_and_forged_signatures_are_refused() {
+    let bank = Bank::new(1);
+    let env = &bank.env;
+    let code = Bytes::from_slice(env, &bank.live_code());
+    let hash = env.crypto().sha256(&code).to_bytes();
+    let doors = bank.doors(&[BORROW]);
+    let witness = Some(bank.vaults[0].clone());
+    let stranger = Address::generate(env);
+    let r = bank.cliquet.try_emergency(&bank.tag, &stranger, &code, &doors, &Rule::Close, &witness);
+    assert_eq!(r, Err(Ok(Error::NotGuardian)));
+
+    let signed = |rule: Rule| MockAuth {
+        address: &bank.guardian,
+        invoke: Box::leak(Box::new(MockAuthInvoke {
+            contract: &bank.cliquet.address,
+            fn_name: "emergency",
+            args: (bank.tag.clone(), hash.clone(), doors.clone(), rule, witness.clone())
+                .into_val(env),
+            sub_invokes: &[],
+        })),
+    };
+    let submit = || {
+        bank.cliquet.try_emergency(&bank.tag, &bank.guardian, &code, &doors, &Rule::Close, &witness)
+    };
+    // No signature, then a signature for something else, then the right one.
+    env.set_auths(&[]);
+    assert!(submit().is_err());
+    env.mock_auths(&[signed(Rule::Cap(5))]);
+    assert!(submit().is_err());
+    env.mock_auths(&[signed(Rule::Close)]);
+    assert!(submit().is_ok());
+}
+
+#[test]
+fn the_witness_must_belong_to_the_fleet() {
+    let bank = Bank::new(1);
+    let env = &bank.env;
+    let loner =
+        env.register(artifact("demo_vault").as_slice(), (bank.admin.clone(), bank.token.clone()));
+    let code = Bytes::from_slice(env, &bank.live_code());
+    let doors = bank.doors(&[BORROW]);
+    for witness in [loner, bank.token.clone(), Address::generate(env)] {
+        let r = bank.cliquet.try_emergency(
+            &bank.tag,
+            &bank.guardian,
+            &code,
+            &doors,
+            &Rule::Close,
+            &Some(witness),
+        );
+        assert_eq!(r, Err(Ok(Error::NotInFleet)));
+    }
+    // Hardening a fleet before anyone joins it is allowed.
+    let r =
+        bank.cliquet.try_emergency(&bank.tag, &bank.guardian, &code, &doors, &Rule::Close, &None);
+    assert!(r.is_ok());
+}
+
+#[test]
+fn guards_cannot_be_stacked_forever() {
+    let bank = Bank::new(1);
+    for i in 0..32 {
+        bank.emergency(&[BORROW, BORROW_TO], Rule::Cap(1_000 - i)).unwrap();
+    }
+    assert_eq!(bank.emergency(&[BORROW], Rule::Close), Err(Error::TooManyGuards));
+    assert!(bank.call(&bank.vaults[0], "borrow", &bank.thief, 969).is_ok());
+    assert!(bank.call(&bank.vaults[0], "withdraw", &bank.alice, UNIT).is_ok());
+}
+
+#[test]
+fn opening_a_fleet_checks_its_settings() {
+    let bank = Bank::new(1);
+    let env = &bank.env;
+    let good = bank.cliquet.fleet(&bank.tag).config;
+    let code = Bytes::from_slice(env, &bank.live_code());
+    let open = |name: &str, change: &dyn Fn(&mut cliquet::Config)| {
+        let mut config = good.clone();
+        change(&mut config);
+        let name = soroban_sdk::String::from_str(env, name);
+        bank.cliquet
+            .try_open(&bank.admin, &name, &code, &config)
+            .map(|_| ())
+            .map_err(|e| e.unwrap())
+    };
+    assert_eq!(open("vaults", &|_| {}), Err(Error::FleetExists));
+    for name in ["", "Vaults", "a/b", "with space", &"x".repeat(33)] {
+        assert_eq!(open(name, &|_| {}), Err(Error::BadName), "{name}");
+    }
+    let who = Address::generate(env);
+    let twice = vec![env, who.clone(), who];
+    assert_eq!(open("a", &|c| c.guardians = vec![env]), Err(Error::BadGuardians));
+    assert_eq!(open("a", &|c| c.guardians = twice.clone()), Err(Error::BadGuardians));
+    assert_eq!(open("a", &|c| c.signers = twice.clone()), Err(Error::BadSigners));
+    assert_eq!(open("a", &|c| c.threshold = 0), Err(Error::BadSigners));
+    assert_eq!(open("a", &|c| c.threshold = 4), Err(Error::BadSigners));
+    assert_eq!(open("a", &|c| c.delay = u64::MAX), Err(Error::BadDelay));
+    assert_eq!(open("a", &|c| c.protected = vec![env]), Err(Error::NothingProtected));
+    let typo = vec![env, soroban_sdk::Symbol::new(env, "withdrow")];
+    assert_eq!(open("a", &|c| c.protected = typo.clone()), Err(Error::ProtectedNotFound));
+    assert_eq!(open("a", &|_| {}), Ok(()));
+}

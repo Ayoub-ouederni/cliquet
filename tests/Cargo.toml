@@ -1,0 +1,16 @@
+[package]
+name = "cliquet-tests"
+description = "Runs the compiled contracts in the real Soroban host."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+cliquet = { path = "../contracts/cliquet" }
+cliquet-patch = { workspace = true }
+wasmparser = "0.116"

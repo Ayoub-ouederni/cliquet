@@ -1,0 +1,13 @@
+[package]
+name = "cliquet-patch"
+description = "Adds a refuse-only guard in front of exported functions of a Soroban Wasm module."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+wasmparser = "0.116"
+wat = "1"

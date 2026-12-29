@@ -1,0 +1,65 @@
+use soroban_sdk::{contracttype, Address, BytesN, Symbol, Vec};
+
+/// Who can do what in a fleet.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Config {
+    /// Each guardian can patch alone. A guardian can only make the fleet
+    /// refuse more, so the key can be given to a bot.
+    pub guardians: Vec<Address>,
+    /// Signers decide together on everything that loosens or changes the code.
+    pub signers: Vec<Address>,
+    /// How many signers it takes.
+    pub threshold: u32,
+    /// Seconds between the last approval a proposal needs and its execution.
+    pub delay: u64,
+    /// Functions no guardian can touch. List the whole way out for users:
+    /// `withdraw`, but also `repay` if withdrawing requires it.
+    pub protected: Vec<Symbol>,
+    /// How many ledgers to keep the fleet's entries and code alive for.
+    pub keep_alive: u32,
+}
+
+/// An exported function of the fleet's code.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Door {
+    pub function: Symbol,
+    /// Position of the amount among the arguments, from 0. Used by caps only.
+    pub amount_arg: u32,
+}
+
+/// The closed list of things a guardian can do.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Rule {
+    /// Refuse every call.
+    Close,
+    /// On each contract of the fleet, let through this much in total, counted
+    /// together over all the doors of the patch.
+    Cap(i128),
+}
+
+/// A patch in force.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Guard {
+    pub number: u32,
+    pub guardian: Address,
+    pub doors: Vec<Door>,
+    pub rule: Rule,
+    /// Code of the fleet before and after this patch.
+    pub before: BytesN<32>,
+    pub after: BytesN<32>,
+    pub installed_at: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fleet {
+    pub config: Config,
+    pub guards: Vec<Guard>,
+    /// Number of the next guard. Never reused, so that every cap starts from a
+    /// fresh counter.
+    pub next_guard: u32,
+}

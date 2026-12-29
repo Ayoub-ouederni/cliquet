@@ -215,12 +215,11 @@ fn circle_bridge(env: &Env, team: &Address, minter: &[u8], transmitter: &[u8]) -
 }
 
 #[test]
+#[ignore = "run `npm run fetch-real` first"]
 fn circles_bridge_adopts_and_gets_capped() {
     let real = real_contracts();
-    let code = |name: &str| real.iter().find(|(n, _)| n == name).map(|(_, c)| c.clone());
-    let (Some(minter), Some(transmitter)) = (code("cctp_minter"), code("cctp_transmitter")) else {
-        return;
-    };
+    let code = |name: &str| real.iter().find(|(n, _)| n == name).unwrap().1.clone();
+    let (minter, transmitter) = (code("cctp_minter"), code("cctp_transmitter"));
     let bank = Bank::new(1); // for its Cliquet contract and accounts
     let env = &bank.env;
     let (team, user) = (&bank.admin, &bank.alice);

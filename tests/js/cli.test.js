@@ -79,7 +79,11 @@ test("an emergency, from the first patch to the repair", async () => {
   const { owner, partner, guardian } = people;
   const vault = vaults[0].id;
 
+  // A preview of the fleet's next patch gives the hash to come, whatever its number.
+  const preview = async (...args) => (await result(["preview", tag, ...args])).after;
+  const first = await preview("borrow", "borrow_to", "--cap", "5_000");
   const capped = await result(["cap", tag, "5_000", "borrow", "borrow_to"], guardian);
+  assert.equal(capped.code, first);
   const closed = await result(["close", tag, "borrow", "--vault", vault], guardian);
   assert.deepEqual([capped.guard, closed.guard], [0, 1]);
   const { guards } = await result(["status", tag]);
@@ -96,6 +100,9 @@ test("an emergency, from the first patch to the repair", async () => {
   await result(["approve", tag, String(proposal)], partner);
   await result(["execute", tag, String(proposal), "--vault", vault], owner);
   assert.equal((await result(["status", tag])).guards.length, 0);
+  const later = await preview("deposit", "--cap", "9_000");
+  const { guard, code } = await result(["cap", tag, "9_000", "deposit"], guardian);
+  assert.deepEqual([guard, code], [2, later]);
 });
 
 test("a refusal is named, and a mistake is explained", async () => {
@@ -108,6 +115,7 @@ test("a refusal is named, and a mistake is explained", async () => {
     [["cap", tag, "5", "upgrade"], people.guardian, /which argument is the amount/],
     [["status", "nobody"], null, /Refused: UnknownFleet/],
     [["dance"], null, /no command dance/],
+    [["preview", VAULT, "borrow", "--cap", String(2n ** 64n + 5n)], null, /too large/],
   ];
   await Promise.all(
     wrong.map(async ([args, keypair, expected]) => {

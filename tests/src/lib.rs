@@ -29,9 +29,9 @@ pub fn artifact(name: &str) -> Vec<u8> {
     std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-/// Code of contracts live on the public test network, if it was fetched with
+/// Code of contracts live on the public test network, once fetched with
 /// `npm run fetch-real`. It belongs to its authors, so it is not in the
-/// repository.
+/// repository, and the tests that need it are ignored unless asked for.
 pub fn real_contracts() -> Vec<(String, Vec<u8>)> {
     let mut all: Vec<_> = std::fs::read_dir(root().join("tests/real"))
         .into_iter()
@@ -41,9 +41,7 @@ pub fn real_contracts() -> Vec<(String, Vec<u8>)> {
         .map(|p| (p.file_stem().unwrap().to_str().unwrap().into(), std::fs::read(&p).unwrap()))
         .collect();
     all.sort();
-    if all.is_empty() {
-        eprintln!("SKIPPED: no real contracts in tests/real, run `npm run fetch-real` first");
-    }
+    assert!(!all.is_empty(), "no contracts in tests/real, run `npm run fetch-real` first");
     all
 }
 
@@ -114,12 +112,14 @@ pub const DELAY: u64 = 3600;
 impl Bank {
     /// `vaults` vaults, each holding 10 000 deposited by Alice.
     pub fn new(vaults: usize) -> Bank {
-        Bank::in_env(bench_env(), vaults)
+        Bank::with_code(vaults, &artifact("demo_vault"))
     }
 
-    pub fn in_env(env: Env, vaults: usize) -> Bank {
+    /// The same, when the vaults run other code with the same functions.
+    pub fn with_code(vaults: usize, code: &[u8]) -> Bank {
+        let env = bench_env();
         let cliquet = CliquetClient::new(&env, &env.register(artifact("cliquet").as_slice(), ()));
-        let code = Bytes::from_slice(&env, &artifact("demo_vault"));
+        let code = Bytes::from_slice(&env, code);
         env.deployer().upload_contract_wasm(code.clone());
         let guardian = Address::generate(&env);
         let signers: Vec<_> = (0..3).map(|_| Address::generate(&env)).collect();

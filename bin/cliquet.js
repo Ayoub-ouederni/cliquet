@@ -18,7 +18,8 @@ Try it
 
 Look (no key needed)
   inspect <contract>                  can it join a fleet, and which functions can be guarded
-  preview <contract> <function>...    the patch, before anything is sent; --cap, --out
+  preview <contract> <function>...    the patch, before anything is sent; --cap, --out. Give a
+                                      fleet instead, for the exact hash of its next patch
   compare <before> <after>            what differs between two versions of a contract
   status <fleet>                      who can do what, and the guards in force
   verify <fleet>                      rebuild the live code from the public list of guards

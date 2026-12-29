@@ -41,24 +41,37 @@ fn every_patch_is_accepted(shard: usize) {
 }
 
 #[test]
+#[ignore = "run `npm run fetch-real` first"]
 fn every_patch_is_accepted_0() {
     every_patch_is_accepted(0)
 }
 #[test]
+#[ignore = "run `npm run fetch-real` first"]
 fn every_patch_is_accepted_1() {
     every_patch_is_accepted(1)
 }
 #[test]
+#[ignore = "run `npm run fetch-real` first"]
 fn every_patch_is_accepted_2() {
     every_patch_is_accepted(2)
 }
 #[test]
+#[ignore = "run `npm run fetch-real` first"]
 fn every_patch_is_accepted_3() {
     every_patch_is_accepted(3)
 }
 
+/// What one transaction may write.
+const WRITE_LIMIT: u32 = 132_096;
+
+struct Cost {
+    instructions: u64,
+    memory: u64,
+    written: u32,
+}
+
 /// The whole emergency, as one transaction would run it.
-fn emergency_cost(env: &Env, code: &[u8], function: &str, rule: cliquet::Rule) -> (u64, u64) {
+fn emergency_cost(env: &Env, code: &[u8], function: &str, rule: cliquet::Rule) -> Cost {
     let cliquet = CliquetClient::new(env, &env.register(artifact("cliquet").as_slice(), ()));
     let bytes = Bytes::from_slice(env, code);
     env.deployer().upload_contract_wasm(bytes.clone());
@@ -77,7 +90,11 @@ fn emergency_cost(env: &Env, code: &[u8], function: &str, rule: cliquet::Rule) -
     env.cost_estimate().budget().reset_unlimited();
     let hash = cliquet.emergency(&tag, &who, &bytes, &doors, &rule, &None);
     let budget = env.cost_estimate().budget();
-    let cost = (budget.cpu_instruction_cost(), budget.memory_bytes_cost());
+    let cost = Cost {
+        instructions: budget.cpu_instruction_cost(),
+        memory: budget.memory_bytes_cost(),
+        written: env.cost_estimate().resources().write_bytes,
+    };
 
     // The contract installed exactly what the engine predicts off-chain.
     let door = [Door { name: function.as_bytes(), amount_arg: 0 }];
@@ -91,13 +108,14 @@ fn emergency_cost(env: &Env, code: &[u8], function: &str, rule: cliquet::Rule) -
 }
 
 #[test]
+#[ignore = "run `npm run fetch-real` first"]
 fn emergencies_fit_in_a_transaction() {
     let mut contracts = real_contracts();
     // The largest one again, padded to just under the size limit.
     if let Some((_, code)) = contracts.iter().max_by_key(|(_, c)| c.len()).cloned() {
         contracts.push(("(padded)".into(), pad(code, 130_000)));
     }
-    println!("{:20}{:>9}{:>16}{:>12}", "contract", "bytes", "instructions", "MiB");
+    println!("{:20}{:>9}{:>16}{:>8}{:>10}", "contract", "bytes", "instructions", "MiB", "written");
     for (name, code) in contracts {
         let takes_an_argument = |f: &str| {
             let door = Door { name: f.as_bytes(), amount_arg: 0 };
@@ -109,10 +127,34 @@ fn emergencies_fit_in_a_transaction() {
             Some(f) => (cliquet::Rule::Cap(1), f),
             None => (cliquet::Rule::Close, functions.last().unwrap()),
         };
-        let (cpu, mem) = emergency_cost(&bench_env(), &code, function, rule);
-        println!("{name:20}{:>9}{cpu:>16}{:>12.1}", code.len(), mem as f64 / 1048576.0);
-        assert!(cpu < 200_000_000 && mem < 20 << 20, "{name} costs over half the network limit");
+        let cost = emergency_cost(&bench_env(), &code, function, rule);
+        let Cost { instructions, memory, written } = cost;
+        let mib = memory as f64 / 1048576.0;
+        println!("{name:20}{:>9}{instructions:>16}{mib:>8.1}{written:>10}", code.len());
+        assert!(instructions < 200_000_000, "{name}: over half of the instructions");
+        assert!(memory < 20 << 20, "{name}: over half of the memory");
+        // The new code is written whole, so a large contract gets close.
+        assert!(written <= WRITE_LIMIT, "{name}: too much to write");
     }
+}
+
+/// Each patch writes the whole code and the list of guards, both a little
+/// longer than the last time. How many fit, for contracts close to the limit?
+#[test]
+fn large_contracts_have_room_for_fewer_patches() {
+    let room = |size: usize| {
+        let bank = Bank::with_code(1, &pad(artifact("demo_vault"), size));
+        bank.env.cost_estimate().disable_resource_limits();
+        (0..32)
+            .take_while(|_| {
+                bank.emergency(&[("borrow", 1), ("borrow_to", 2)], cliquet::Rule::Cap(1)).is_ok()
+                    && bank.env.cost_estimate().resources().write_bytes <= WRITE_LIMIT
+            })
+            .count()
+    };
+    let rooms = [105_000, 120_000, 130_000].map(room);
+    println!("room for {rooms:?} patches of two functions");
+    assert_eq!(rooms, [32, 15, 1]);
 }
 
 /// Grows a module with a custom section, which the host ignores.

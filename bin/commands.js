@@ -53,6 +53,15 @@ async function codeOfFleet({ cliquet, network }, tag) {
   return network.wasmOf(hex(await cliquet.read("live_code", { tag })));
 }
 
+/** What the next patch of a fleet starts from. @param {Context} context @param {string} tag */
+async function nextOfFleet(context, tag) {
+  const [code, { next_guard: number }] = await Promise.all([
+    codeOfFleet(context, tag),
+    context.cliquet.read("fleet", { tag }),
+  ]);
+  return { code, number: Number(number) };
+}
+
 /** @param {any} rule @param {any[]} doors */
 const describe = (rule, doors) => {
   const names = doors.map((d) => d.function).join(" + ");
@@ -71,8 +80,7 @@ function units(total) {
 async function patch(context, tag, rule, names) {
   const { cliquet, engine, options, say } = context;
   const guardian = key();
-  const code = await codeOfFleet(context, tag);
-  const { next_guard: number } = await cliquet.read("fleet", { tag });
+  const { code, number } = await nextOfFleet(context, tag);
   const all = functions(code);
   const doors = names.map((name) => door(all, name, rule.tag === "Cap"));
   const predicted = hex(sha256(engine.patch(code, doors, rule, number)));
@@ -144,11 +152,17 @@ export const COMMANDS = {
   async preview(context) {
     const { args, options, engine, say } = context;
     const [source, ...names] = args;
-    const code = await codeFrom(context, source);
+    const fleet = /^[CG][A-Z2-7]{55}\//.test(source ?? "");
+    const { code, number } = fleet
+      ? await nextOfFleet(context, source)
+      : { code: await codeFrom(context, source), number: 0 };
     need(names[0], "the functions to guard");
     const rule = options.cap === undefined ? CLOSE : cap(units(options.cap));
     const doors = names.map((name) => door(functions(code), name, rule.tag === "Cap"));
-    const patched = engine.patch(code, doors, rule, 0);
+    const patched = engine.patch(code, doors, rule, number);
+    say(
+      fleet ? `The next patch of this fleet, number ${number}.` : "As the first patch of a fleet.",
+    );
     say(`${describe(rule, doors)}: ${patched.length - code.length} bytes more.`);
     say(`sha256 before ${hex(sha256(code))}\nsha256 after  ${hex(sha256(patched))}`);
     for (const guard of compare(code, patched).added) {
@@ -161,7 +175,8 @@ export const COMMANDS = {
       writeFileSync(options.out, patched);
       say(`\nWritten to ${options.out}`);
     }
-    return { before: sha256(code), after: sha256(patched), bytes: patched.length - code.length };
+    const bytes = patched.length - code.length;
+    return { guard: number, before: sha256(code), after: sha256(patched), bytes };
   },
 
   async compare(context) {

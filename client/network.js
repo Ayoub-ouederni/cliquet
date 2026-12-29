@@ -13,6 +13,7 @@ import {
   scValToNative,
   SorobanDataBuilder,
   TransactionBuilder,
+  xdr,
 } from "@stellar/stellar-sdk";
 
 /** @typedef {import("@stellar/stellar-sdk").Keypair} Keypair */
@@ -39,8 +40,18 @@ export const TESTNET = {
   explorerUrl: "https://stellar.expert/explorer/testnet",
 };
 
+/** Where a network keeps what one transaction may read and write. */
+const LIMITS = xdr.LedgerKey.configSetting(
+  new xdr.LedgerKeyConfigSetting({
+    configSettingId: xdr.ConfigSettingId.configSettingContractLedgerCostV0,
+  }),
+);
+
 /** Simulations need a source account, but it does not have to exist. */
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+
+/** Under this, in bytes, a transaction is never too large. */
+const LARGE = 100_000;
 
 /**
  * Whether a node says it has a problem of its own, such as a full queue, and
@@ -147,7 +158,22 @@ export class Network {
       const message = code ? `contract error ${code[1]}` : sim.error.split("\n")[0];
       throw new Refused(message, { code: code && Number(code[1]), detail: sim.error });
     }
+    const { writeBytes } = sim.transactionData.build().resources;
+    // New code is written whole, so patching a large contract can be too much.
+    if (writeBytes > LARGE) await this.#checkSize(writeBytes);
     return sim;
+  }
+
+  /**
+   * A simulation does not say that the network will not take a transaction
+   * because it writes too much. @param {number} needed in bytes
+   */
+  async #checkSize(needed) {
+    const { entries } = await this.server.getLedgerEntries(LIMITS);
+    const { txMaxWriteBytes: limit } = /** @type {any} */ (entries[0].val).value.value;
+    if (needed <= limit) return;
+    const [allowed, asked] = [limit, needed].map((n) => n.toLocaleString("en-US"));
+    throw new Refused(`This writes ${asked} bytes, and one transaction can write ${allowed}.`);
   }
 
   /**

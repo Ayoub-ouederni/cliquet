@@ -1,15 +1,13 @@
 {
   "network": "Test SDF Network ; September 2015",
-  "deployedAt": "2026-12-29T06:22:12.508Z",
-  "aliveUntilLedger": 7537134,
   "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "cliquet": {
-    "contract": "CAPPIUOYSFZQSCAH2QYITATEWU7CDHGO5PL57Q3ABIFIPKPPDPBV72FD",
-    "code": "fa37c91084efe6cc6e71d63a735a055a010525b8aadbdcaa9304c4f99ae71eb1",
-    "bytes": 39752
+    "contract": "CA4KSMKR7X7KDTJWSUGZIMW6WIVGWO6OM2C3QWSYQTWN6JYEAKL3HR7B",
+    "code": "8e9708153c40ef4db9050aba73063e8a36697fd0666eea3100b05f85f139a346",
+    "bytes": 39816
   },
   "playground": {
-    "contract": "CCOXHN76W26N5BDIGIPOJROKTXGJZ2BNCLIVCX3RLLEB7CGSOP4XM3DK",
+    "contract": "CB57BPXVOKKZN5AFQ65MNPI6BPSU3PURPHQLPAPTVIWWAYCIXS4K2SJP",
     "code": "b7363ce7ff2e23fb9591f1ae3ab62fc4abfca87735e185ee775a326f58f3dd65",
     "bytes": 2107
   },
@@ -20,5 +18,7 @@
   "fixedVault": {
     "code": "60d859c8f4075bace4828c5c08d64b807144efa75360685a4eac56aabb6981fd",
     "bytes": 6479
-  }
+  },
+  "deployedAt": "2026-12-29T16:22:12.839Z",
+  "aliveUntilLedger": 7544334
 }

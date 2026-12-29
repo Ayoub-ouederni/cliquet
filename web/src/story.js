@@ -409,6 +409,7 @@ export class Story {
     const total = h("input", {
       id: "total",
       type: "number",
+      required: true,
       min: "100",
       max: "1000",
       step: "100",

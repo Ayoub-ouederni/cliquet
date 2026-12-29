@@ -111,6 +111,9 @@ pub fn submit(ledger: &mut Ledger, envelope: TransactionEnvelope) -> Result<Hash
     if account.balance < fee {
         return Err(TransactionResultResult::TxInsufficientBalance);
     }
+    if matches!(&tx.ext, TransactionExt::V1(data) if !within_limits(ledger, data)) {
+        return Err(TransactionResultResult::TxSorobanInvalid);
+    }
 
     ledger.sequence += 1;
     account.balance -= fee;
@@ -159,6 +162,15 @@ pub fn submit(ledger: &mut Ledger, envelope: TransactionEnvelope) -> Result<Hash
     Ok(hash)
 }
 
+/// Whether a transaction asks for no more than one may use.
+fn within_limits(ledger: &Ledger, data: &SorobanTransactionData) -> bool {
+    let (limits, asked) = (&ledger.limits, &data.resources);
+    i64::from(asked.instructions) <= ledger.config.tx_max_instructions
+        && asked.disk_read_bytes <= limits.tx_max_disk_read_bytes
+        && asked.write_bytes <= limits.tx_max_write_bytes
+        && asked.footprint.read_write.len() <= limits.tx_max_write_ledger_entries as usize
+}
+
 /// Returns `None` for operations this network does not handle.
 fn apply(ledger: &Ledger, tx: &Transaction, operation: &Operation, hash: &Hash) -> Option<Done> {
     let source = account_id(operation.source_account.as_ref().unwrap_or(&tx.source_account));
@@ -170,7 +182,11 @@ fn apply(ledger: &Ledger, tx: &Transaction, operation: &Operation, hash: &Hash) 
         (OperationBody::InvokeHostFunction(op), TransactionExt::V1(data)) => {
             let mut diagnostics = vec![];
             let invoked = invoke(ledger, &source, op, data, hash, &mut diagnostics);
-            let value = invoked.ok().and_then(|done| {
+            let within = |done: &InvokeHostFunctionResult| {
+                let new = done.ledger_changes.iter().filter_map(|c| c.encoded_new_value.as_ref());
+                new.map(Vec::len).sum::<usize>() <= data.resources.write_bytes as usize
+            };
+            let value = invoked.ok().filter(within).and_then(|done| {
                 let value = done.encoded_invoke_result.as_ref().ok()?;
                 let value = ScVal::from_xdr(value, Limits::none()).ok()?;
                 commit(ledger, &done);

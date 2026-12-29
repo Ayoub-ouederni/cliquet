@@ -15,6 +15,7 @@ import { GUARD_ERRORS } from "./refusals.js";
 /**
  * @typedef {object} Anatomy
  * @property {{ id: number, start: number, end: number }[]} sections
+ * @property {number[]} params how many each type of function takes
  * @property {{ module: string, name: string }[]} imports functions only
  * @property {number[]} types of the functions written in the module
  * @property {WasmFunction[]} functions
@@ -77,6 +78,7 @@ export function anatomy(code) {
   /** @type {Anatomy} */
   const found = {
     sections: [],
+    params: [],
     imports: [],
     types: [],
     functions: [],
@@ -91,6 +93,7 @@ export function anatomy(code) {
     const r = new Reader(code, all.at, all.at + size);
     all.at += size;
     found.sections.push({ id, start, end: all.at });
+    if (id === 1) readTypes(r, found);
     if (id === 2) readImports(r, found);
     if (id === 3) for (let n = r.number(); n > 0; n--) found.types.push(r.number());
     if (id === 7) readExports(r, found);
@@ -102,9 +105,22 @@ export function anatomy(code) {
         r.at += size;
         found.functions.push({ index: found.imports.length + i, start, end: r.at });
       }
+      if (r.at !== r.end) throw new Error("The sizes in this module do not add up.");
     }
   }
   return found;
+}
+
+/** @param {Reader} r @param {Anatomy} found */
+function readTypes(r, found) {
+  for (let n = r.number(); n > 0; n--) {
+    if (r.byte() !== 0x60) throw new Error("This module has types we do not know.");
+    const params = r.number();
+    found.params.push(params);
+    r.at += params;
+    const results = r.number();
+    r.at += results;
+  }
 }
 
 /** @param {Reader} r @param {Anatomy} found */
@@ -194,10 +210,12 @@ export function compare(before, after) {
     index < firstNew
       ? `the original ${nameOf.get(index) ?? "function"}`
       : "the guard before this one";
+  const typeOf = (/** @type {number} */ index) => b.types[index - b.imports.length];
   const guards = b.functions.slice(a.functions.length).map(({ index, start, end }) => {
     const bytes = after.subarray(start, end);
-    const { listing, next } = disassemble(bytes, b.imports, callee);
-    if (listing.some(({ note }) => note === UNKNOWN) || next >= index) {
+    const { listing, locals, next } = disassemble(bytes, b.imports, callee);
+    const params = b.params[typeOf(index)];
+    if (!isGuard({ listing, locals, next }, params, b.imports) || next >= index) {
       surprises.push("An added function does what no guard does.");
     }
     return { index, door: "", bytes, listing, next };
@@ -213,6 +231,7 @@ export function compare(before, after) {
         break;
       }
       guard.door = name;
+      if (typeOf(index) !== typeOf(original)) surprises.push("A guard has another signature.");
       if (guard.next === CLOSED || guard.next >= index) break;
       index = guard.next;
     }
@@ -252,19 +271,16 @@ const PLAIN = {
 /**
  * @param {Uint8Array} body @param {{ module: string, name: string }[]} imports
  * @param {(index: number) => string} callee says which function of the contract this is
- * @returns {{ listing: Line[], next: number }}
+ * @returns {{ listing: Line[], locals: string, next: number }}
  */
 function disassemble(body, imports, callee) {
   const r = new Reader(body);
   r.number(); // size
-  for (let n = r.number(); n > 0; n--) {
-    r.number();
-    r.byte();
-  }
+  let locals = "";
+  for (let n = r.number(); n > 0; n--) locals += `${r.number()} ${typeName(r.byte())}`;
   /** @type {Line[]} */
   const lines = [];
-  /** @type {number[]} */
-  const calls = [];
+  let next = CLOSED;
   let depth = 0;
   const add = (/** @type {string} */ code, note = "") => lines.push({ depth, code, note });
   while (r.at < body.length) {
@@ -273,8 +289,8 @@ function disassemble(body, imports, callee) {
       depth -= 1;
       if (depth >= 0) add("end");
     } else if (op === 0x04) {
-      r.byte();
-      add("if");
+      const result = r.byte();
+      add(result === 0x40 ? "if" : `if (result ${typeName(result)})`);
       depth += 1;
     } else if (op === 0x05) {
       depth -= 1;
@@ -285,7 +301,7 @@ function disassemble(body, imports, callee) {
       const from = imports[index];
       if (from) add(`call ${index}`, HOST_CALLS[`${from.module}.${from.name}`] ?? UNKNOWN);
       else {
-        calls.push(index);
+        next = index;
         add(`call ${index}`, callee(index));
       }
     } else if (op === 0x20) add(`local.get ${r.number()}`);
@@ -295,9 +311,58 @@ function disassemble(body, imports, callee) {
       add(`i64.const ${value}`, meaning(value));
     } else add(PLAIN[op] ?? `0x${op.toString(16)}`, PLAIN[op] ? "" : UNKNOWN);
   }
-  const closed = lines.length === 1 && lines[0].note.endsWith("DoorClosed");
-  if (calls.length !== (closed ? 0 : 1)) add("", UNKNOWN);
-  return { listing: lines, next: calls[0] ?? CLOSED };
+  return { listing: lines, locals, next };
+}
+
+/** @param {number} type */
+const typeName = (type) => (type === 0x7e ? "i64" : `0x${type.toString(16)}`);
+/** The Soroban value of an error. @param {number} code */
+const error = (code) => (BigInt(code) << 32n) | 3n;
+
+/**
+ * Whether a function is one of the two guards there are. Only the amount it
+ * looks at, the counter, the cap and the function it hands over to can vary.
+ * @param {ReturnType<typeof disassemble>} body @param {number} params
+ * @param {{ module: string, name: string }[]} imports
+ */
+function isGuard({ listing, locals, next }, params, imports) {
+  const found = listing.map(({ code }) => code);
+  const same = (/** @type {string[]} */ expected) => found.join("\n") === expected.join("\n");
+  if (same([`i64.const ${error(9001)}`])) return locals === "";
+
+  if (found.length < 33) return false;
+  const [amount, cap] = [found[0], found[32]].map((line) => line.split(" ")[1] ?? "");
+  const host = (/** @type {string} */ call) =>
+    `call ${imports.findIndex(({ module, name }) => HOST_CALLS[`${module}.${name}`] === call)}`;
+  const key = found[16];
+  const total = params; // a local of its own, after the arguments
+  const expected = [
+    // Refuse an amount that is not a small, non-negative i128 or u128.
+    ...[`local.get ${amount}`, "i64.const 254", "i64.and", "i64.const 10", "i64.ne"],
+    ...[`local.get ${amount}`, "i64.const 0", "i64.lt_s", "i32.or"],
+    ...["if", `i64.const ${error(9002)}`, "return", "end"],
+    // Add it to the counter, or to zero.
+    ...[`local.get ${amount}`, "i64.const 8", "i64.shr_s"],
+    ...[key, "i64.const 2", host("storage has?"), "i64.const 1", "i64.eq", "if (result i64)"],
+    ...[key, "i64.const 2", host("storage get"), "i64.const 8", "i64.shr_s"],
+    ...["else", "i64.const 0", "end", "i64.add", `local.tee ${total}`],
+    // Refuse to go over the cap.
+    ...[found[32], "i64.gt_s", "if", `i64.const ${error(9003)}`, "return", "end"],
+    // Save the new total.
+    ...[key, `local.get ${total}`, "i64.const 8", "i64.shl", "i64.const 11", "i64.or"],
+    ...["i64.const 2", host("storage put"), "drop"],
+    // Hand over to the function behind, with the arguments as they came.
+    ...Array.from({ length: params }, (_, i) => `local.get ${i}`),
+    `call ${next}`,
+  ];
+  return (
+    same(expected) &&
+    locals === "1 i64" &&
+    Number(amount) < params &&
+    /^the counter _clq\d{5}$/.test(listing[16].note) &&
+    /^\d+$/.test(cap) &&
+    BigInt(cap) < 1n << 55n
+  );
 }
 
 const SYMBOL = "_0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";

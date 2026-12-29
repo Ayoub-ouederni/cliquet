@@ -37,23 +37,23 @@ Below the bank, _Try your contract_ reads any contract of the test network, says
 
 |                                                 |                                                                                                                                                                         |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cliquet                                         | [`CAPPIUOYSFZQSCAH2QYITATEWU7CDHGO5PL57Q3ABIFIPKPPDPBV72FD`](https://stellar.expert/explorer/testnet/contract/CAPPIUOYSFZQSCAH2QYITATEWU7CDHGO5PL57Q3ABIFIPKPPDPBV72FD) |
-| Playground, which opens a bank for each visitor | [`CCOXHN76W26N5BDIGIPOJROKTXGJZ2BNCLIVCX3RLLEB7CGSOP4XM3DK`](https://stellar.expert/explorer/testnet/contract/CCOXHN76W26N5BDIGIPOJROKTXGJZ2BNCLIVCX3RLLEB7CGSOP4XM3DK) |
+| Cliquet                                         | [`CA4KSMKR7X7KDTJWSUGZIMW6WIVGWO6OM2C3QWSYQTWN6JYEAKL3HR7B`](https://stellar.expert/explorer/testnet/contract/CA4KSMKR7X7KDTJWSUGZIMW6WIVGWO6OM2C3QWSYQTWN6JYEAKL3HR7B) |
+| Playground, which opens a bank for each visitor | [`CB57BPXVOKKZN5AFQ65MNPI6BPSU3PURPHQLPAPTVIWWAYCIXS4K2SJP`](https://stellar.expert/explorer/testnet/contract/CB57BPXVOKKZN5AFQ65MNPI6BPSU3PURPHQLPAPTVIWWAYCIXS4K2SJP) |
 
 Neither has an administrator, and neither can be upgraded. Some of the transactions we sent:
 
 | What happened                                              | Result                                                                                                                             |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| A guardian caps two functions on three vaults              | [accepted](https://stellar.expert/explorer/testnet/tx/d1ad269266a4bc9f06e32bb57384b5d534c7b25d8a8d88d1647b868daf4e953c)            |
-| The thief borrows again                                    | [`CapReached`](https://stellar.expert/explorer/testnet/tx/e01762541f3eec634c667f0a966cad8b421d55028be6c0bfaca12ab90851b8ac)        |
-| A customer withdraws everything                            | [accepted](https://stellar.expert/explorer/testnet/tx/0e01e3bb3b6940b38d27e63da0464836658b9255cf582549f58ac96746330b20)            |
-| The guardian tries to close withdrawals                    | [`ProtectedFunction`](https://stellar.expert/explorer/testnet/tx/1b3f82ad029ea03bc112a20e60f23aa4684bef1f62bb487eb917c599194b80ab) |
-| The guardian supplies code changed by one bit              | [`WrongCode`](https://stellar.expert/explorer/testnet/tx/2ac66c9ca57e9274cd9998ebc6279b072292471ce9791556542820c24d3cfd09)         |
-| A bot closes the doors, one ledger after a theft           | [accepted](https://stellar.expert/explorer/testnet/tx/3cb6c06ee9e5eb8dbedf06db886e3414905d1d188da6644280ee36bffa2deace)            |
-| A vault that never heard of Cliquet joins during an attack | [accepted](https://stellar.expert/explorer/testnet/tx/7d90f613915984ed98e8a306adf4aaccdf6daf0db84dd77c5d455c729cf1b222)            |
-| Circle's bridge code, on our own copy, gets capped         | [accepted](https://stellar.expert/explorer/testnet/tx/ead44a1f2f53fc19935508d04052a04609ec8cd2bbdb41cc58b78f028712ae4f)            |
+| A guardian caps two functions on three vaults              | [accepted](https://stellar.expert/explorer/testnet/tx/cd9b0faf61b6b5ee936743ac5ff6cc228c25a884b0738e96c978088d5c7139b4)            |
+| The thief borrows again                                    | [`CapReached`](https://stellar.expert/explorer/testnet/tx/69153e0598827944192d7ca17da8ca843c2801f3c47c48589a9e8b802a6113e1)        |
+| A customer withdraws everything                            | [accepted](https://stellar.expert/explorer/testnet/tx/1806b05d09893a142ff9ab86ffa6908f2e01ca9c65751efd7fd8deb32d8152a1)            |
+| The guardian tries to close withdrawals                    | [`ProtectedFunction`](https://stellar.expert/explorer/testnet/tx/d5d1ec832611b94393eada01c705b0555058f422d7ab46fa82c8a9140b2194b2) |
+| The guardian supplies code changed by one bit              | [`WrongCode`](https://stellar.expert/explorer/testnet/tx/120566d05ba57082a0d44638cf0203c84961ddaad01eeb1b6eaaafc9096aaa68)         |
+| A bot closes the doors, one ledger after a theft           | [accepted](https://stellar.expert/explorer/testnet/tx/db323a8b293a1b7e07d36773c51dd2ae10e1fa62db39ac665b1b2ff7c7f299a4)            |
+| A vault that never heard of Cliquet joins during an attack | [accepted](https://stellar.expert/explorer/testnet/tx/c34a289ca0c3aad2d40a7997687f4d18c72ff6abdcd32f4647b6b1c09e4dbf2a)            |
+| Circle's bridge code, on our own copy, gets capped         | [accepted](https://stellar.expert/explorer/testnet/tx/1b328785b10c7f2a00edae879f2f71d9c1c8b4ccfedf32cf622b3727d4106d2c)            |
 
-All 38 transactions, in five stories, are in [`deployments/evidence.json`](deployments/evidence.json) and on the page. `npm run check-evidence` asks the network about each one: did it happen, and was it refused for the reason we give? (Nodes forget reasons after a week. The outcome stays.)
+All 38 transactions, in five stories, are in [`deployments/evidence.json`](deployments/evidence.json) and on the page. `npm install`, then `npm run check-evidence`, asks the network about each one: did it happen, and was it refused for the reason we give? (Nodes forget reasons after a week. The outcome stays.)
 
 ## How it works
 
@@ -77,7 +77,7 @@ A contract that is already live can join in one transaction, with its code uncha
 
 ## A bot can hold the key
 
-The guardian's key can only make a contract refuse, so a program can have it. Ours watches what the vaults hold and patches the doors you chose when money leaves too fast. In 15 attacks out of 15 on the test network, the patch was in the next ledger, 5 seconds after the first theft. Try it, with real transactions or offline (this needs Node 22.12 or later):
+The guardian's key can only make a contract refuse, so a program can have it. Ours watches what the vaults hold and patches the doors you chose when money leaves too fast. We attacked it 15 times on the test network. Every time the patch was in the next ledger, 5 seconds after the first theft, and the thief got away with one or two loans of 400 XLM out of 7,500. Try it, with real transactions or offline (this needs Node 22.12 or later):
 
 ```sh
 npm install
@@ -91,11 +91,12 @@ node bin/cliquet.js drill --network practice
 
 - **Real contracts.** 531 patches, on every function of 13 contracts published by Blend, Circle, Chainlink, OpenZeppelin, Pyth, RedStone, Reflector, Soroswap and Stellar Private Payments. The Soroban host accepted them all, and nothing but the guards had changed.
 - **Random calls.** 6,382 calls on a patched vault and on an identical one without patch. No call went through that the original would have refused, or gave another result. The same test does catch guards we broke on purpose.
+- **A second reader.** The page and the command line read patches with [code written apart from the engine](client/wasm.js). Flip any bit of a guard, and it either says so or shows the cap that changed.
 - **The worst guardian.** One who closes everything they can. Every depositor still leaves with all their money.
-- **The network's limits.** An emergency on a 130,000-byte contract stays under half of what a transaction may use.
+- **The network's limits.** An emergency on a 130,000-byte contract takes under half of the instructions and memory a transaction may use. Writing the new code is what comes close, see the limits below.
 - **The page.** The whole visit, in Chromium and WebKit, on a computer and on a phone.
 
-An emergency costs what it costs to install code. On the test network we paid 3.7 XLM for our 5.9 KB vault and 9.3 XLM for Circle's 90 KB bridge the first time, and 0.05 XLM once the same patched code had been installed before. On the main network code must be paid for longer: installing a 57 KB contract there was simulated at 87 XLM.
+An emergency costs what it costs to install code. On the test network we paid [3.7 XLM](https://stellar.expert/explorer/testnet/tx/37ec90494147e0d88ac438169369112f2a040c938c7d0cd69003f9c4d123cc09) for our 5.9 KB vault and [9.3 XLM](https://stellar.expert/explorer/testnet/tx/dbfc787675b27dbef1f3ca84f27cf8f8e1b3b086aa85a954ac900b7b44c00370) for Circle's 90 KB bridge, and under 0.1 XLM once the same patched code had been installed before. The main network asks for more, because code must be paid for longer there: 87 XLM for a 57 KB contract, in our simulation.
 
 ## Limits
 
@@ -103,7 +104,8 @@ An emergency costs what it costs to install code. On the test network we paid 3.
 - **It needs a separate way out.** Blend's `submit` both lends and pays customers back, so closing it would trap them. Cliquet would not have protected Blend as it is written.
 - **A pause for each function does the same job**, where a team planned one. Cliquet is for the functions nobody planned for, on code that is already audited and live.
 - **The cap counts raw amounts, for each contract on its own.** Use one cap for one token. Ten contracts capped at 500 can let out 5,000. Amounts of 2^55 units or more are refused.
-- **A stolen guardian key is a nuisance.** It can close every door you did not protect, and stack up to 32 guards. If closing `repay` or `liquidate` would hurt your customers, protect them too.
+- **Large contracts have less room.** A transaction can write 132,096 bytes, and an emergency writes the whole code. Up to 105,000 bytes of code, all 32 patches a fleet can hold fit. At 120,000 bytes about 15 do, and at 130,000 one.
+- **A stolen guardian key is a nuisance.** It can close every door you did not protect, and stack up to 32 patches. If closing `repay` or `liquidate` would hurt your customers, protect them too.
 - **The signers keep full power, after the delay.** So does your contract's own `upgrade` key, until a guardian closes that door as well.
 
 [docs/SECURITY.md](docs/SECURITY.md) goes through who can do what.

@@ -14,13 +14,14 @@ Serves the page at http://localhost:4103 (`PORT=8080 npm start` for another port
 npm install
 npx playwright install chromium webkit   # once, for the page tests
 npm test                                 # types, client, command line, stories, page: about 40 seconds
-cargo test --release                     # contracts and engine
+npm run fetch-real                       # once, the real contracts some tests use
+cargo test --release -- --include-ignored   # contracts and engine
 npm run check-evidence                   # asks the test network about our transactions
 ```
 
 - `npm test` needs Node 22.12 or later, and no internet: it runs on the practice network. Without the browsers, the page tests are skipped.
 - `NETWORK=testnet node --test tests/js/page.test.js` plays the visit on the public test network, in two browsers at once. It takes a little over two minutes.
-- `npm run fetch-real` downloads the 13 real contracts some tests use, and checks their hashes. They belong to their authors, so they are not in the repository, and those tests pass over them when they are missing.
+- `npm run fetch-real` downloads the 13 real contracts some tests use, and checks their hashes. They belong to their authors, so they are not in the repository. Without them, use `cargo test --release`, which lists those tests as ignored.
 
 ## Structure
 
@@ -45,7 +46,7 @@ npm run check-evidence                   # asks the test network about our trans
 ## Change it
 
 - After a change in `client/` or `web/`: `npm run build:web`. A test fails if `web/dist` is out of date.
-- After a change in `contracts/` or `crates/`: `npm run build:contracts` (Rust 1.101.0 and stellar-cli 30.1.0), then `npm run deploy` to put it on the test network, then `npm run evidence` to replay the stories there.
+- After a change in `contracts/` or `crates/`: `npm run build:contracts` (Rust 1.101.0 and stellar-cli 30.1.0), then `npm run deploy` to put it on the test network, then `npm run evidence` to replay the stories there. A test fails until the README links to the new addresses and transactions.
 - The test network forgets contracts nobody uses. `deployments/testnet.json` says until which ledger ours are paid for; `npm run deploy` starts over.
 - Format with `npx prettier --write .` and `cargo fmt`.
 

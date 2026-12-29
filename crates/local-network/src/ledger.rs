@@ -9,8 +9,10 @@ use soroban_env_host::budget::Budget;
 use soroban_env_host::storage::Storage;
 use soroban_env_host::storage::{EntryWithLiveUntil, SnapshotSource};
 use soroban_env_host::xdr::{
-    AccountEntry, AccountEntryExt, AccountId, Hash, LedgerEntry, LedgerEntryData, LedgerEntryExt,
-    LedgerKey, LedgerKeyAccount, Limits, ReadXdr, SequenceNumber, String32, Thresholds, WriteXdr,
+    AccountEntry, AccountEntryExt, AccountId, ConfigSettingContractLedgerCostV0,
+    ConfigSettingEntry, ConfigSettingId, Hash, LedgerEntry, LedgerEntryData, LedgerEntryExt,
+    LedgerKey, LedgerKeyAccount, LedgerKeyConfigSetting, Limits, ReadXdr, SequenceNumber, String32,
+    Thresholds, WriteXdr,
 };
 use soroban_env_host::{Host, HostError, LedgerInfo, ModuleCache};
 use soroban_simulation::NetworkConfig;
@@ -64,6 +66,8 @@ pub fn budget(config: &NetworkConfig, instructions: u64, memory: u64) -> Budget 
 pub struct Ledger {
     pub entries: Rc<Entries>,
     pub config: NetworkConfig,
+    /// What one transaction may read and write, among other things.
+    pub limits: ConfigSettingContractLedgerCostV0,
     /// Contract code already read and checked. Real nodes keep one too, and
     /// simulations count on it when they estimate what a call will cost.
     modules: ModuleCache,
@@ -88,12 +92,20 @@ impl Ledger {
             entries.set(&key, entry(data), None);
         }
         let config = NetworkConfig::load_from_snapshot(&entries).expect("every setting needed");
+        let key = LedgerKey::ConfigSetting(LedgerKeyConfigSetting {
+            config_setting_id: ConfigSettingId::ContractLedgerCostV0,
+        });
+        let limits = match entries.get(&key).map(|(entry, _)| entry.data.clone()) {
+            Some(LedgerEntryData::ConfigSetting(ConfigSettingEntry::ContractLedgerCostV0(l))) => l,
+            _ => panic!("no limits among the settings"),
+        };
         let compiler =
             Host::with_storage_and_budget(Storage::default(), budget(&config, u64::MAX, u64::MAX));
         let modules = ModuleCache::new(&compiler).expect("an empty cache");
         Ledger {
             entries: Rc::new(entries),
             config,
+            limits,
             modules,
             compiler,
             sequence: 1,

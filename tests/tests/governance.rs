@@ -197,9 +197,24 @@ fn a_removed_signer_no_longer_counts() {
     config.signers = vec![&bank.env, bank.signers[0].clone(), bank.signers[1].clone()];
     votes.pass(&Action::Configure(config));
     assert_eq!(votes.execute(0, lift), Err(Error::NotEnoughApprovals));
-    // A signer who stays can make up the number.
+    // A signer who stays can make up the number, and the delay starts again.
     votes.approve(0, lift).unwrap();
+    votes.wait(DELAY - 1);
+    assert_eq!(votes.execute(0, lift), Err(Error::TooEarly));
+    votes.wait(1);
     votes.execute(0, lift).unwrap();
+}
+
+#[test]
+fn an_approval_too_many_does_not_restart_the_delay() {
+    let bank = Bank::new(1);
+    let votes = Votes(&bank);
+    bank.emergency(&[BORROW], Rule::Close).unwrap();
+    let id = votes.propose(0, &Action::Lift(0)).unwrap();
+    votes.approve(1, id).unwrap();
+    votes.wait(DELAY);
+    votes.approve(2, id).unwrap();
+    votes.execute(2, id).unwrap();
 }
 
 #[test]

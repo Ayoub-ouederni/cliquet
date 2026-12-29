@@ -2,8 +2,11 @@
 // servers, and nodes that are late.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Keypair, Operation } from "@stellar/stellar-sdk";
+import { LENDING_DOORS } from "../../client/bank.js";
+import { cap, Cliquet } from "../../client/cliquet.js";
 import { Network } from "../../client/network.js";
-import { artifact } from "../../client/node.js";
+import { artifact, loadEngine } from "../../client/node.js";
 import { PRACTICE_PASSPHRASE, preparePractice } from "../../client/practice.js";
 import { emergency } from "../../scripts/stories.mjs";
 import { listen } from "../../server/index.js";
@@ -67,3 +70,44 @@ test("a network that is gone is said to be gone", async () => {
   });
   await assert.rejects(net.fund("G"), { message: "The network could not be reached." });
 });
+
+test("too much for one transaction is refused in words, before it is sent", async () => {
+  const { network, deployed } = await preparePractice(artifact);
+  const cliquet = new Cliquet(network, deployed.cliquet.contract, artifact("cliquet"));
+  const engine = await loadEngine();
+  const me = Keypair.random();
+  await network.fund(me.publicKey());
+  let code = padded(artifact("demo_vault"), 129_000);
+  await network.send(Operation.uploadContractWasm({ wasm: code }), me);
+  const { value: tag } = await cliquet.open(me, "large", code, {
+    guardians: [me.publicKey()],
+    signers: [me.publicKey()],
+    threshold: 1,
+    delay: 0n,
+    protected: ["withdraw"],
+    keep_alive: 120_960,
+  });
+  // Every patch makes the code and the list of guards longer.
+  const patches = async () => {
+    for (let number = 0; ; number++) {
+      const rule = cap(500n);
+      await cliquet.emergency(me, tag, code, LENDING_DOORS, rule);
+      code = engine.patch(code, LENDING_DOORS, rule, number);
+    }
+  };
+  await assert.rejects(patches(), {
+    name: "Refused",
+    message: /^This writes 132,\d{3} bytes, and one transaction can write 132,096\.$/,
+  });
+  assert.equal((await cliquet.read("fleet", { tag })).guards.length, 3);
+});
+
+/** Makes a module larger with a section the network ignores. */
+function padded(code, size) {
+  const content = size - code.length - 4;
+  const length = [(content & 0x7f) | 0x80, ((content >> 7) & 0x7f) | 0x80, content >> 14];
+  const bytes = new Uint8Array(size);
+  bytes.set(code);
+  bytes.set([0, ...length, 1, "z".charCodeAt(0)], code.length);
+  return bytes;
+}

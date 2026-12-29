@@ -14,7 +14,7 @@ It says whether the contract can join as it is, and which functions can be close
 
 - **Is there a separate way out for customers?** If one function both lends and pays back, closing it traps people. Split it first.
 - **Which functions let money out?** List them all. `borrow` and `borrow_to` lead to the same room, and a guard only covers the doors it is given.
-- **Is there room?** A guard adds about 130 bytes, and a contract cannot exceed 128 KB.
+- **Is there room?** A guard adds about 130 bytes, and one transaction can write 132,096 bytes, new code included. Up to 105,000 bytes of code, 32 patches of two functions fit. At 120,000 there is room for about 15, at 130,000 for one.
 
 ## 2. Write the rules
 
@@ -32,9 +32,9 @@ It says whether the contract can join as it is, and which functions can be close
 ```
 
 - **guardians** each act alone. Give the key to whoever is awake, or to a bot.
-- **signers** decide together. `delay` is in seconds, 30 days at most, and starts at the last signature needed. It is the time customers have to leave if they disagree.
+- **signers** decide together. `delay` is in seconds, 30 days at most, and starts at the last signature needed. If a signature stops counting before the end, because its author was removed, the delay starts again with the one that replaces it. It is the time customers have to leave if they disagree.
 - **protected** is what no guardian can touch. Put the whole way out in it: `withdraw`, and `repay` if withdrawing needs it. Think of what hurts when it is closed, such as `liquidate`. Names are checked when the fleet opens. When the signers change the settings later, a typo is not caught.
-- **keep_alive** is for how many ledgers each emergency pays the rent of the new code, one ledger being about 5 seconds. Make it at least as long as what your contract asks for itself with `extend_ttl`. Otherwise the first customer after the patch pays the difference: 25 XLM, when we tried it with Circle's code.
+- **keep_alive** is for how many ledgers each emergency pays the rent of the new code, one ledger being about 5 seconds. Make it at least as long as what your contract asks for itself with `extend_ttl`. Otherwise the first customer after the patch pays the difference: [25 XLM](https://stellar.expert/explorer/testnet/tx/5cf2c3800384a4e63313ac25b8932f7b7c0a0c64312778df7895f27d8a0affcd), when we tried it with Circle's code.
 
 ## 3. Open the fleet
 
@@ -52,7 +52,7 @@ The code must already be installed on the network. The answer is the name of the
 node bin/cliquet.js adopt <fleet> <contract>
 ```
 
-Sign with the account your upgrade function obeys. Cliquet has the contract upgrade to a 575-byte adapter, which hands it to the fleet, all in one transaction. The contract keeps its address, its storage and its code, to the byte. It must run exactly the code the fleet was opened with. If the fleet is already patched, the contract is protected at once.
+Sign with the account your upgrade function obeys. If it obeys another contract, such as a multisig, this command cannot sign for it, and we have not tried another way. Cliquet has the contract upgrade to a 575-byte adapter, which hands it to the fleet, all in one transaction. The contract keeps its address, its storage and its code, to the byte. It must run exactly the code the fleet was opened with. If the fleet is already patched, the contract is protected at once.
 
 **A new contract** can be deployed straight into the fleet. From JavaScript:
 
@@ -82,10 +82,10 @@ From then on code only changes through the signers, with their delay. That guard
 ## 6. Rehearse
 
 ```sh
-node bin/cliquet.js preview <address or .wasm> borrow borrow_to --cap 5000000000 --out patched.wasm
+node bin/cliquet.js preview <fleet> borrow borrow_to --cap 5000000000 --out patched.wasm
 ```
 
-It prints the guards, instruction by instruction, and the hash the network will install. Try the patched file in your own tests. Do it before the night you need it: in particular, check that the argument it counts is the amount.
+It prints the guards, instruction by instruction, and the hash the network will install if this is the fleet's next patch. Before you have a fleet, give an address or a `.wasm` file: that is the hash of a first patch. Try the patched file in your own tests. Do it before the night you need it: in particular, check that the argument it counts is the amount.
 
 ## 7. During an attack
 

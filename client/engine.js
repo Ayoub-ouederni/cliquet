@@ -23,6 +23,8 @@ const REFUSALS = [
 const MAX_DOORS = 8;
 const MAX_NAME = 32;
 const MAX_CODE = 128 * 1024;
+/** Caps are below this. Keep in step with `CAP_LIMIT` in `crates/patch/src/lib.rs`. */
+const CAP_LIMIT = 1n << 55n;
 const DOORS_AT = 24;
 const DOOR_SIZE = 8 + MAX_NAME;
 const CODE_AT = DOORS_AT + MAX_DOORS * DOOR_SIZE;
@@ -55,6 +57,9 @@ export class Engine {
   patch(code, doors, rule, number) {
     if (code.length > MAX_CODE) throw new CannotPatch("MalformedCode");
     if (doors.length > MAX_DOORS) throw new CannotPatch("BadDoorCount");
+    const total = rule.tag === "Cap" ? rule.values[0] : 0n;
+    // Checked here too, because it would not fit in the request.
+    if (total < 0n || total >= CAP_LIMIT) throw new CannotPatch("BadCap");
     const memory = this.wasm.memory.buffer;
     const request = new DataView(memory, this.wasm.request());
     const bytes = new Uint8Array(memory, this.wasm.request());
@@ -62,7 +67,7 @@ export class Engine {
     request.setUint32(4, doors.length, true);
     request.setUint32(8, rule.tag === "Cap" ? 1 : 0, true);
     request.setUint32(12, number, true);
-    request.setBigInt64(16, rule.tag === "Cap" ? rule.values[0] : 0n, true);
+    request.setBigInt64(16, total, true);
     doors.forEach((door, i) => {
       const name = new TextEncoder().encode(door.function);
       if (name.length > MAX_NAME) throw new CannotPatch("UnknownFunction");

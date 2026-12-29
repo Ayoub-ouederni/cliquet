@@ -56,16 +56,38 @@ test("patches on top of patches are followed down to the original", () => {
   assert.equal(closed.added.length, 4);
 });
 
-test("a guard that does anything else is noticed", () => {
-  const patched = engine.patch(vault, LENDING_DOORS, cap(500n), 0);
-  const { functions } = anatomy(patched);
-  const guard = functions[functions.length - 1];
-  const call = guard.end - 3;
-  assert.equal(patched[call], 0x10, "the last instruction calls the original");
-  patched[call + 1] += 1;
-  assert.notDeepEqual(compare(vault, patched).surprises, []);
-  patched[call] = 0x20;
-  assert.notDeepEqual(compare(vault, patched).surprises, []);
+test("changing any bit of a guard is noticed, or shows in its cap", () => {
+  const door = LENDING_DOORS[0];
+  // Line 32 is the cap, which a guardian is free to choose.
+  for (const rule of [cap(500n), cap((1n << 55n) - 1n), CLOSE]) {
+    const patched = engine.patch(vault, [door], rule, 7);
+    const guard = anatomy(patched).functions.at(-1);
+    const lines = (code) => compare(vault, code).added[0].listing.map((line) => line.code);
+    const honest = lines(patched);
+    for (let bit = guard.start * 8; bit < guard.end * 8; bit++) {
+      const altered = patched.slice();
+      altered[bit >> 3] ^= 1 << (bit & 7);
+      let surprises;
+      try {
+        surprises = compare(vault, altered).surprises;
+      } catch {
+        continue; // not even a module
+      }
+      if (surprises.length > 0) continue;
+      const changed = lines(altered).flatMap((line, i) => (line === honest[i] ? [] : [i]));
+      assert.equal(String(changed), "32", `bit ${bit - guard.start * 8}`);
+    }
+  }
+});
+
+test("a guard that swaps two arguments is noticed", () => {
+  const patched = engine.patch(vault, [LENDING_DOORS[0]], cap(500n), 0);
+  const end = anatomy(patched).functions.at(-1).end;
+  assert.deepEqual([...patched.subarray(end - 7, end - 3)], [0x20, 0, 0x20, 1]);
+  patched.set([0x20, 1, 0x20, 0], end - 7);
+  assert.deepEqual(compare(vault, patched).surprises, [
+    "An added function does what no guard does.",
+  ]);
 });
 
 test("changing any single byte of the original is noticed", () => {

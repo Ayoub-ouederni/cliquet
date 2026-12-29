@@ -1,6 +1,6 @@
 //! Everything that loosens a fleet: several signatures, then a public delay.
 
-use soroban_sdk::{contracttype, vec, Address, BytesN, Env, String, Vec};
+use soroban_sdk::{contracttype, Address, BytesN, Env, String, Vec};
 
 use crate::{events, fleet, Action, Config, Error, Fleet, Proposal};
 
@@ -30,10 +30,10 @@ pub fn propose(env: &Env, tag: String, signer: Address, action: Action) -> Resul
     let mut proposal = Proposal {
         action,
         code: fleet::live_code(env, &tag)?,
-        approvals: vec![env, signer],
+        approvals: Vec::new(env),
         ready_at: None,
     };
-    start_delay(env, &fleet.config, &mut proposal);
+    add_approval(env, &fleet.config, &mut proposal, signer);
     save(env, &tag, id, &fleet.config, &proposal);
     events::Proposed { tag, id, proposal }.publish(env);
     Ok(id)
@@ -47,8 +47,7 @@ pub fn approve(env: &Env, tag: String, signer: Address, id: u32) -> Result<(), E
     if proposal.approvals.contains(&signer) {
         return Err(Error::AlreadyApproved);
     }
-    proposal.approvals.push_back(signer.clone());
-    start_delay(env, &fleet.config, &mut proposal);
+    add_approval(env, &fleet.config, &mut proposal, signer.clone());
     save(env, &tag, id, &fleet.config, &proposal);
     events::Approved { tag, id, signer, ready_at: proposal.ready_at }.publish(env);
     Ok(())
@@ -134,7 +133,13 @@ fn has_enough_approvals(config: &Config, proposal: &Proposal) -> bool {
 
 /// The delay runs from the last approval needed, not from the proposal:
 /// otherwise one stolen key could start the clock long before the others.
-fn start_delay(env: &Env, config: &Config, proposal: &mut Proposal) {
+/// For the same reason it starts again if approvals stopped counting since,
+/// because their authors are no longer signers or because it now takes more.
+fn add_approval(env: &Env, config: &Config, proposal: &mut Proposal, signer: Address) {
+    if !has_enough_approvals(config, proposal) {
+        proposal.ready_at = None;
+    }
+    proposal.approvals.push_back(signer);
     if proposal.ready_at.is_none() && has_enough_approvals(config, proposal) {
         proposal.ready_at = Some(env.ledger().timestamp() + config.delay);
     }

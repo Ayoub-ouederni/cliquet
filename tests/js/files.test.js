@@ -1,4 +1,5 @@
-// The compiled files in the repository are the ones the sources give.
+// The compiled files in the repository: contracts match their checksums, and the
+// page is the one its sources give. CI compiles the contracts again.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -35,5 +36,23 @@ test("web/dist is what `npm run build:web` gives", async () => {
     }
   } finally {
     await rm(fresh, { recursive: true });
+  }
+});
+
+test("the README links to what is deployed, and to the evidence", async () => {
+  const [readme, testnet, evidence] = await Promise.all(
+    ["README.md", "deployments/testnet.json", "deployments/evidence.json"].map((file) =>
+      readFile(file, "utf8"),
+    ),
+  );
+  const { cliquet, playground } = JSON.parse(testnet);
+  const contracts = [...readme.matchAll(/\/contract\/(C[A-Z2-7]{55})/g)].map(([, id]) => id);
+  assert.deepEqual(contracts, [cliquet.contract, playground.contract]);
+  const table = [...readme.matchAll(/^\|.*\[`?(\w+)`?\]\(.*\/tx\/([0-9a-f]{64})/gm)];
+  assert.equal(table.length, 8);
+  const steps = JSON.parse(evidence).stories.flatMap((story) => story.steps);
+  for (const [line, result, tx] of table) {
+    const step = steps.find((step) => step.tx === tx);
+    assert.equal(step?.result.replace("ok", "accepted"), result, line);
   }
 });

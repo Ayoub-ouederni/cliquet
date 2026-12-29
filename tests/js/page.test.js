@@ -110,6 +110,65 @@ describe("the visit", { concurrency: true }, () => {
   }
 });
 
+describe("the August 2026 file", { concurrency: true }, () => {
+  const views = [
+    ...BROWSERS,
+    ["WebKit, on a computer", webkit, { viewport: { width: 1280, height: 800 } }],
+  ];
+  for (const [name, type, options] of views) {
+    const skip = !existsSync(type.executablePath()) && "run `npx playwright install` first";
+    test(name, { skip }, async () => {
+      const browser = await type.launch();
+      try {
+        const { page, troubles, outside } = await open(browser, options);
+        const [taken, saved, slider] = ["#taken b", "#saved b", "#alarm"].map((s) =>
+          page.locator(s),
+        );
+        const shows = async (a, b, clue) => {
+          assert.deepEqual([await taken.innerText(), await saved.innerText()], [a, b], clue);
+          assert.equal(await overflow(page), 0, `${clue}: wider than the screen`);
+        };
+        await page.getByRole("button", { name: "A bot, 5 seconds later" }).click();
+        await shows("46,372", "671,147", "the bot");
+        await page.getByRole("button", { name: "Nobody", exact: true }).click();
+        await shows("717,519", "0", "nobody");
+        await slider.focus();
+        await page.keyboard.press("Home");
+        await shows("46,372", "671,147", "with the keyboard");
+        await slider.fill("485");
+        await shows("46,372", "671,147", "just before the second theft");
+        await slider.fill("490");
+        await shows("90,095", "627,424", "just after it");
+
+        // The gate can be pulled too.
+        const gate = page.locator("#night .curtain");
+        await gate.scrollIntoViewIfNeeded();
+        const [from, night] = [
+          await gate.boundingBox(),
+          await page.locator("#night").boundingBox(),
+        ];
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(night.x + night.width - 2, from.y + from.height / 2, { steps: 4 });
+        await page.mouse.up();
+        await shows("717,519", "0", "with the gate");
+
+        await page.getByRole("button", { name: "20 minutes later" }).click();
+        await page.getByRole("button", { name: "Play the night" }).click();
+        await page.waitForFunction(() =>
+          /REFUSED/.test(document.querySelector("#night").innerHTML),
+        );
+        await shows("241,214", "476,305", "played");
+        assert.equal(await page.locator("#visits a").count(), 36);
+        assert.deepEqual(troubles, []);
+        assert.deepEqual(NETWORK === "practice" ? outside : [], []);
+      } finally {
+        await browser.close();
+      }
+    });
+  }
+});
+
 describe("when the test network is down", () => {
   const skip = !existsSync(chromium.executablePath()) && "run `npx playwright install` first";
   test("the page offers the practice network", { skip }, async () => {

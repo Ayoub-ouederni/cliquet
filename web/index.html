@@ -36,6 +36,62 @@
         <ol id="receipts" aria-label="Receipts, newest first"></ol>
       </section>
 
+      <section class="paper" id="august">
+        <h2>The August 2026 file</h2>
+        <p class="intro">
+          On 25 August 2026, at 3:51 a.m. UTC, a thief found a pool behind Blend that swapped
+          dollars for dollars, and lost count each time. They came 36 times in 53 minutes, and left
+          with 717,519 USDC. The pool had a button to stop trading. The only account allowed to
+          press it was locked for good.
+        </p>
+        <div class="plates">
+          <p id="taken">
+            Taken <span><b>…</b> USDC</span> <small></small>
+          </p>
+          <p id="saved">
+            Saved <span><b>…</b> USDC</span> <small></small>
+          </p>
+        </div>
+        <div class="scene night" id="night"></div>
+        <div class="when">
+          <label for="alarm">When does the guardian wake up?</label>
+          <input id="alarm" type="range" min="5" step="5" value="1200" />
+        </div>
+        <p id="woken"></p>
+        <div id="moments" class="chips"></div>
+        <dl class="notes">
+          <div>
+            <dt>What is real</dt>
+            <dd>
+              Each sack is a transaction of that night, at its time on the public ledger, and as big
+              as what it took. Open one to look it up.
+            </dd>
+          </div>
+          <div>
+            <dt>What is supposed</dt>
+            <dd>
+              That the pool had been opened from a fleet, and that the thief would have done the
+              same. The robbed pool could not have joined that night: nothing in its code lets it
+              change.
+            </dd>
+          </div>
+          <div>
+            <dt>What we tried</dt>
+            <dd>
+              The same theft on the test network, against the same code, with invented money. The
+              first round took 46,372.24 dollars, as in August. Our bot saw it, and
+              <a href="#evidence" id="replayed">the second was refused</a>.
+            </dd>
+          </div>
+        </dl>
+        <details class="listing">
+          <summary>The 36 transactions</summary>
+          <table>
+            <tbody id="visits"></tbody>
+          </table>
+        </details>
+      </section>
+
       <section class="paper" id="how">
         <h2>One way only</h2>
         <p class="intro">

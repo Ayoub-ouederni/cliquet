@@ -2,6 +2,7 @@
 import { Engine } from "../../client/engine.js";
 import { Network, TESTNET } from "../../client/network.js";
 import { preparePractice } from "../../client/practice.js";
+import { showAugust } from "./august.js";
 import { $, h } from "./dom.js";
 import { showEvidence } from "./evidence.js";
 import { setUpInspector } from "./inspect.js";
@@ -89,6 +90,7 @@ $("#again").addEventListener("click", () =>
 await load(FILES);
 const engine = await Engine.load(/** @type {BufferSource} */ (wasm.patch_engine));
 setUpInspector(engine, wasm.demo_vault);
+showAugust();
 showEvidence();
 await visit(
   new URLSearchParams(location.search).get("network") === "practice" ? "practice" : "testnet",

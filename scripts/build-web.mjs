@@ -15,7 +15,7 @@ await build({
   minify: true,
   format: "esm",
   target: ["chrome120", "safari17", "firefox121"],
-  loader: { ".woff2": "file" },
+  loader: { ".woff2": "file", ".svg": "dataurl" },
   legalComments: "linked",
 });
 for (const file of ["index.html", "icon.svg"]) await copyFile(`web/${file}`, `${out}/${file}`);

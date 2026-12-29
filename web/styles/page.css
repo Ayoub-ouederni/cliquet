@@ -615,6 +615,9 @@ legend {
   opacity: 0;
   width: 1px;
   height: 1px;
+  /* WebKit makes room for its button otherwise. */
+  overflow: hidden;
+  contain: strict;
 }
 .button:focus-within {
   outline: 3px solid var(--gold);

@@ -56,3 +56,11 @@ test("the README links to what is deployed, and to the evidence", async () => {
     assert.equal(step?.result.replace("ok", "accepted"), result, line);
   }
 });
+
+test("the August 2026 file has the 36 thefts we talk about", async () => {
+  const { thefts } = JSON.parse(await readFile("deployments/august-2026.json", "utf8"));
+  assert.equal(thefts.length, 36);
+  assert.equal(new Set(thefts.map(({ tx }) => tx)).size, 36);
+  assert.equal(Math.round(thefts.reduce((sum, { usdc }) => sum + usdc, 0)), 717_519);
+  assert.equal(Math.round(thefts.at(-1).seconds / 60), 53);
+});

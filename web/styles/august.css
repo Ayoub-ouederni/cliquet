@@ -1,0 +1,200 @@
+/* The file of August 2026: a night on a line, and the gate that cuts it. */
+
+#august {
+  --edge: max(24px, calc(50vw - 620px));
+  padding-inline: var(--edge);
+}
+.plates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.plates p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
+  padding: 12px 18px;
+  color: var(--paper);
+  font-size: 22px;
+  font-weight: 600;
+  border: 2.5px solid var(--ink);
+  border-radius: 8px;
+}
+.plates span {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.plates small {
+  margin-left: auto;
+  font-size: 18px;
+  font-weight: 400;
+}
+#taken {
+  background: var(--red);
+}
+#saved {
+  background: var(--green);
+}
+.night {
+  margin-top: 12px;
+}
+.night svg {
+  overflow: hidden;
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+}
+.night .hours text {
+  font-size: 18px;
+  font-weight: 600;
+  fill: var(--paper);
+}
+.night .rule {
+  font-size: 13px;
+  letter-spacing: 0.03em;
+}
+.night .snore text {
+  font-size: 26px;
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 5px;
+  paint-order: stroke;
+}
+.night .gate {
+  cursor: ew-resize;
+  touch-action: none;
+}
+.night .raccoon,
+.night .cart,
+.night .effects {
+  pointer-events: none;
+}
+.night .chalk {
+  opacity: 0.75;
+}
+.night .chalk a:hover path {
+  fill-opacity: 0.4;
+}
+.night .taken {
+  display: none;
+}
+.night .sacks a:hover .sack path:first-child {
+  fill: #f0cf96;
+}
+
+/* The slider is as wide as the night: its clock stands under the gate. */
+.when {
+  --clock: 62px;
+  position: relative;
+  margin-top: 14px;
+}
+.when label {
+  display: block;
+  font-size: 26px;
+  font-weight: 700;
+  text-align: center;
+}
+#alarm {
+  appearance: none;
+  display: block;
+  box-sizing: content-box;
+  width: calc(100% * 858 / 1240 + var(--clock));
+  height: var(--clock);
+  margin: 6px 0 0 calc(100% * 232 / 1240 - var(--clock) / 2);
+  padding: 0;
+  border: 0;
+  background: linear-gradient(var(--ink) 0 0) center / calc(100% - var(--clock)) 7px no-repeat;
+  cursor: ew-resize;
+}
+#alarm:focus-visible {
+  outline-offset: 6px;
+}
+#alarm::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--clock);
+  height: var(--clock);
+  background: url("../clock.svg") center / contain no-repeat;
+}
+#alarm::-moz-range-thumb {
+  width: var(--clock);
+  height: var(--clock);
+  border: 0;
+  background: url("../clock.svg") center / contain no-repeat;
+}
+#woken {
+  margin: 10px 0 14px;
+  font-size: 22px;
+  text-align: center;
+}
+#moments {
+  justify-content: center;
+}
+#moments button {
+  font-size: 17px;
+}
+#moments button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.notes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 40px;
+  margin: 34px 0 26px;
+}
+.notes dt {
+  font-size: 20px;
+  font-weight: 600;
+}
+#august .listing {
+  border-bottom: 2px solid var(--paper-dark);
+}
+#august .listing summary {
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  #august {
+    --edge: 18px;
+  }
+  .plates {
+    gap: 8px;
+  }
+  .plates p {
+    display: block;
+    padding: 8px 12px 9px;
+    font-size: 17px;
+  }
+  .plates span {
+    display: block;
+    font-size: 17px;
+  }
+  .plates b {
+    font-size: 27px;
+  }
+  .plates small {
+    font-size: 15px;
+  }
+  .when label {
+    font-size: 22px;
+  }
+  #alarm {
+    width: calc(100% * 356 / 620 + var(--clock));
+    margin-left: calc(100% * 118 / 620 - var(--clock) / 2);
+  }
+  #woken {
+    font-size: 19px;
+  }
+  .notes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #visits td:first-child {
+    grid-column: auto;
+  }
+  #visits tr {
+    grid-template-columns: 1fr auto auto;
+    gap: 0 14px;
+  }
+}

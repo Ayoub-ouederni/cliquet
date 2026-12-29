@@ -2,11 +2,11 @@
 /** The drawing, and everything that can move in it. */
 import { building, HEIGHT, PLACES, shutter, WIDTH } from "./building.js";
 import { GOLD, group, INK, PAPER, ratchet, RED, SVG } from "./draw.js";
+import { animate, beat } from "./motion.js";
 import { cart, dog, hen, raccoon, sack, tortoise } from "./people.js";
 
 const TEETH = 14;
 const FLOOR = 624;
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const small = matchMedia("(max-width: 760px)");
 
 /** Where the camera can look, all in the same proportions. */
@@ -18,29 +18,6 @@ const VIEWS = {
   counter: [150, 392, 640, 469],
   vaults: [146, 380, 660, 484],
 };
-
-/** @param {number} ms */
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-/** @param {number} t */
-const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
-
-/** Runs `draw` with a number going from 0 to 1. @param {number} ms @param {(t: number) => void} draw @returns {Promise<void>} */
-function animate(ms, draw) {
-  if (ms === 0 || calm.matches || document.hidden) {
-    draw(1);
-    return Promise.resolve();
-  }
-  return new Promise((done) => {
-    const start = performance.now();
-    const step = (/** @type {number} */ now) => {
-      const t = Math.min(1, Math.max(0, (now - start) / ms));
-      draw(ease(t));
-      if (t < 1) requestAnimationFrame(step);
-      else done();
-    };
-    requestAnimationFrame(step);
-  });
-}
 
 export class Scene {
   /** What the camera sees: x, y, width, height. @type {number[]} */
@@ -259,7 +236,7 @@ export class Scene {
     await animate(380, (t) => {
       this.#placeThief(PLACES.doors[door] + 30 + 74 * t, -1, Math.sin(t * Math.PI) * 40);
     });
-    await wait(calm.matches ? 0 : 500);
+    await beat(500);
     await this.#thiefRuns(PLACES.street);
     this.#placeThief(PLACES.street, -1);
   }

@@ -53,6 +53,7 @@ npm run check-evidence                   # asks the test network about our trans
 | `web/`                                                     | The page. Sources in `web/src` and `web/styles`, result in `web/dist`.                                                                                       |
 | `scripts/stories.mjs`                                      | Every claim, as a story that runs on the test network (evidence) and on the practice one (tests).                                                            |
 | `scripts/august.mjs`                                       | Reads the 36 transactions of the August theft from the main network, read-only, into `deployments/august-2026.json`.                                         |
+| `docs/sessions/`                                           | What new Claude sessions did with the connector. `scripts/session.mjs` writes one down.                                                                      |
 | `artifacts/`, `deployments/`                               | Compiled files with their checksums, contract addresses, evidence.                                                                                           |
 
 ## Change it

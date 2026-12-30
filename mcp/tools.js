@@ -269,7 +269,7 @@ export class Toolbox {
         const { code, before, after, tokens } = await inquiry.overview(id, all);
         const names = await this.#names(place, id, all, tokens);
         const list = functions(code);
-        lines.push("", "The contract, before the first of them and now:");
+        lines.push("", "The contract, when that began and now:");
         lines.push(...names.states(before, after), "");
         // An answer has to stay readable, however many calls someone makes.
         const early = Math.max(0, all.length - SHOWN);

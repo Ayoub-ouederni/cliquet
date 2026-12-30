@@ -193,6 +193,8 @@ test("the night of August: what happened, and the smallest rule", { skip }, asyn
 
   const { told, explained, thief, hash } = await firstTheft(it);
   assert.match(told, /in the fleet G/);
+  const longer = await works("recent_calls", { contract: pool, minutes: 360 });
+  assert.match(longer, /holds 0 PLAYUSD -> /, "even from before its birth");
   assert.match(told, /the worth of one share: -\d/);
   assert.match(told, /gulp\(t: PLAYUSD\)/, "calls that leave no event are there too");
   const [first] = /(?<=those who only gained first:\n)(.*\n){2}/.exec(told);
@@ -267,7 +269,7 @@ test("a fake token with the name of a real one fools nobody", { skip }, async ()
   /** What the contract had and has, and what the thief gained. */
   const sums = async () => {
     const told = await works("recent_calls", { contract: pool.id });
-    const [held] = /The contract, before(.*\n)+?(?=\n)/.exec(told);
+    const [held] = /The contract, when that began(.*\n)+?(?=\n)/.exec(told);
     const [, gained] = /By account.*\n.*swap_exact_amount_in x4.*\n(( {5}.*\n)+)/.exec(told);
     return { told, held, gained };
   };

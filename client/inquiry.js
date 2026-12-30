@@ -202,10 +202,11 @@ export class Inquiry {
   }
 
   /**
-   * What a contract had when a period began, and what it has now.
-   * @param {string} contract @param {Past[]} past
+   * What a contract had when a period began, or when it was born, and what it has now.
+   * @param {string} contract @param {Past[]} all oldest first
    */
-  async overview(contract, past) {
+  async overview(contract, all) {
+    const past = sinceBirth(contract, all);
     const { code } = await this.codeThen(contract, past);
     const spec = sdk.Spec.fromWasm(code);
     const [then, now] = await Promise.all([this.copy(), this.copy()]);
@@ -245,9 +246,7 @@ export class Inquiry {
    * @param {{ function: string, args: any, by: string }[]} [more] calls to try at the end
    */
   async compare(contract, all, patches, more = []) {
-    // Before it was born, there is nothing to patch.
-    const born = all.findLastIndex(({ before }) => before.get(instanceKey(contract)) === null);
-    const past = all.slice(born + 1);
+    const past = sinceBirth(contract, all);
     const { code, number, fleet } = await this.codeThen(contract, past);
     const now = await this.copy();
     await now.install(contract, code);
@@ -289,6 +288,12 @@ function verdict({ ok, code, origin, error }, contract, spec) {
   if (origin !== contract) return { result: "failed", why: `error ${code} of ${origin}` };
   const why = explain(code, spec)?.name.replace(/\W/g, "_") ?? `error ${code}`;
   return { result: GUARD_ERRORS[code] ? "refused" : "failed", why };
+}
+
+/** What came after a contract was made, if that is in there. @param {string} contract @param {Past[]} all */
+function sinceBirth(contract, all) {
+  const born = all.findLastIndex(({ before }) => before.get(instanceKey(contract)) === null);
+  return all.slice(born + 1);
 }
 
 /** The functions of a token that move money. */

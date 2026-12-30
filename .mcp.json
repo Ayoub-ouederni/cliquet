@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "cliquet": {
+      "command": "node",
+      "args": ["${CLAUDE_PROJECT_DIR:-.}/bin/cliquet-mcp.js"],
+      "env": { "CLIQUET_GUARDIAN": "${CLIQUET_GUARDIAN:-off}" }
+    }
+  }
+}

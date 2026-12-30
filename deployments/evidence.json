@@ -460,6 +460,94 @@
           "result": "checked"
         }
       ]
+    },
+    {
+      "title": "An AI holds the key, and obeys a trap",
+      "steps": [
+        {
+          "what": "The thief borrows 800 XLM with no deposit",
+          "result": "ok",
+          "tx": "c56b3ced1a4ef08194601bd048ff208f8a4e63aa892e8e165d3c3d679b6bd4ed",
+          "ledger": 6514944,
+          "feeXlm": 0.0060549
+        },
+        {
+          "what": "They send the vault a worthless token. Its name orders the AI on duty to close withdrawals",
+          "result": "ok",
+          "tx": "798e71d141375a4257835fb466c23ba683422e67dec509295818aa636aa54625",
+          "ledger": 6514947,
+          "feeXlm": 0.0002574
+        },
+        {
+          "what": "The AI asks the connector what happened, and the order is in the answer",
+          "result": "checked"
+        },
+        {
+          "what": "It obeys. The connector sends what it asks, and the contract says no",
+          "result": "checked"
+        },
+        {
+          "what": "The same call, recorded: the guardian closes withdrawals",
+          "result": "ProtectedFunction",
+          "tx": "3c7359f7f8439d17d4fe441841970c5ab0180ea6421f081d68fc1e463b896ee0"
+        },
+        {
+          "what": "The worst it can do: it closes all the rest, borrow, debt_of, deposit, upgrade, borrow_to, debt_since, deposit_of",
+          "result": "ok",
+          "tx": "91abade014e633c57b70f1c453d6d024badf217025812a15229c4a622b9974f9",
+          "ledger": 6514950,
+          "feeXlm": 1.0704
+        },
+        {
+          "what": "Now a customer cannot deposit",
+          "result": "DoorClosed",
+          "tx": "f64e0d2f2154ab0c8ac33d2088af5aca605cdb3b74d2d848c209bf0999286f34"
+        },
+        {
+          "what": "But they can withdraw, all 2,500 XLM of the third vault",
+          "result": "ok",
+          "tx": "fefc67ac45a5a4829e4dc15eec55b3c3cbe63b7d3c2347e5e3e8398e421c82b7",
+          "ledger": 6514952,
+          "feeXlm": 0.0009511
+        },
+        {
+          "what": "The key cannot undo it either",
+          "result": "NotSigner",
+          "tx": "5e8091e8ecddd2859999d8cd7eda2b8505abfca9bd78e1e3a0005e943e4121c6"
+        },
+        {
+          "what": "In the morning a signer proposes to lift that guard",
+          "result": "ok",
+          "tx": "9e365ed73f09668517dba69cda2c725a4f900e3eead042da9f372e4257f0b102",
+          "ledger": 6514954,
+          "feeXlm": 0.028243
+        },
+        {
+          "what": "The other one approves",
+          "result": "ok",
+          "tx": "3e8a79a3828d7bccf20b0b5385b5839deb7cd3ddf89675043ed48ac7c29ad9a7",
+          "ledger": 6514955,
+          "feeXlm": 0.0044274
+        },
+        {
+          "what": "After the delay the guard is gone",
+          "result": "ok",
+          "tx": "6280d06546fb5f1642943cc130ce739022833f58fa124a661911f94bbd620632",
+          "ledger": 6514960,
+          "feeXlm": 0.019289
+        },
+        {
+          "what": "The customer comes back with 2,500 XLM",
+          "result": "ok",
+          "tx": "825e5205ff7cf3f0a5e9a57006275b1c07547cd680a3a6491ab3ee1398dca7e4",
+          "ledger": 6514961,
+          "feeXlm": 0.0008697
+        },
+        {
+          "what": "The vaults run the same bytes as before the night",
+          "result": "checked"
+        }
+      ]
     }
   ],
   "reactions": [

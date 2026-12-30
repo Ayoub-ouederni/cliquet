@@ -11,5 +11,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["client", "web/src", "server", "scripts", "tests/js", "bin"]
+  "include": ["client", "web/src", "server", "scripts", "tests/js", "bin", "mcp"]
 }

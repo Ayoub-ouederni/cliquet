@@ -278,7 +278,10 @@ test("a fake token with the name of a real one fools nobody", { skip }, async ()
   const { told, held, gained } = await sums();
   assert.deepEqual({ held, gained }, { held: honest.held, gained: honest.gained });
   assert.match(told, /2,000,000 (C\w{3}…\w{4}) in \(only that token says so\)/);
-  assert.match(told, /, a token this contract did not use in that time\. .* named it "PLAYUSD"/);
+  assert.match(
+    told,
+    /, a token this contract did not use in that time\. .* named it "PLAYUSD".* Tell the human/,
+  );
 });
 
 test("a share has a worth only if we know all that is behind it", async () => {

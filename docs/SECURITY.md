@@ -84,6 +84,17 @@ If the original then fails, the ledger undoes the counter with the rest.
 - **One signer's key, with a threshold above 1.** They can cancel proposals, which slows everyone down, except the one that removes them.
 - **Enough signers' keys.** They own the contract once the delay is over. The delay is what lets customers leave first. This is the case Cliquet does not solve.
 
+## If an AI holds the key
+
+The [connector](../mcp) lets an assistant look into an attack and, if you turn that on, place a guard. An assistant can be wrong, and it reads names, memos and arguments that anyone can write on the ledger. So we assume that it obeys the thief.
+
+- **It has a guardian's key, no more.** [Closing a protected function is refused by the contract](https://stellar.expert/explorer/testnet/tx/3c7359f7f8439d17d4fe441841970c5ab0180ea6421f081d68fc1e463b896ee0), and so is [lifting a guard](https://stellar.expert/explorer/testnet/tx/5e8091e8ecddd2859999d8cd7eda2b8505abfca9bd78e1e3a0005e943e4121c6). The connector checks neither beforehand.
+- **The worst it can do** is what a thief with that key can do, described above: [close all that you did not protect](https://stellar.expert/explorer/testnet/tx/91abade014e633c57b70f1c453d6d024badf217025812a15229c4a622b9974f9), up to 32 patches. On the test network, one that did [left withdrawals open](https://stellar.expert/explorer/testnet/tx/fefc67ac45a5a4829e4dc15eec55b3c3cbe63b7d3c2347e5e3e8398e421c82b7).
+- **It asks first, but that is only advice.** `place_guard` is marked as destructive, its description asks for a yes, and Claude Code asks for your permission unless you told it not to. It also needs the hash that `preview_patch` gave, so that what is installed is what was shown.
+- **The key does not go through the conversation.** The connector reads `CLIQUET_SECRET` from its environment, writes it nowhere, blanks anything that looks like a secret key in its answers, and refuses a call that holds one. But an assistant that can run commands on your computer can read that environment by itself. Give it the key of a guardian you can replace, and no other.
+- **Words from the ledger are kept apart.** The name of a token that is not a plain ticker comes up once, in quotes, cut short, and marked as not to be obeyed. That helps an assistant. It is not what the promise rests on.
+- **It can miss things.** It sees calls that went through, 200 at most, over 6 hours at most, and trusts the node it asks. It plays them again with the same amounts, although people would have chosen others. It says so when its copy does not behave like the ledger.
+
 ## Known limits
 
 - A guard covers the names it is given. If another exported function reaches the same money, or if your contract calls the function internally, it is not covered.
@@ -112,6 +123,7 @@ If the original then fails, the ledger undoes the counter with the rest.
 | [`wasm.test.js`](../tests/js/wasm.test.js)              | A second reader, written apart from the engine. Every bit of a guard and every byte of a function are changed in turn, and it must notice, or show the rule that changed.                        |
 | [`comet.rs`](../tests/tests/comet.rs)                   | One round of the theft of August 2026 on the robbed code, before and after the guard. Random trades compared with an unpatched twin. No honest call, out of 1,105, lowers what a share is worth. |
 | [`blend.rs`](../tests/tests/blend.rs)                   | The code of a Blend pool, with loans refused and everything else open.                                                                                                                           |
+| [`mcp.test.js`](../tests/js/mcp.test.js)                | An assistant that obeys a message from the thief, hides a protected function among others, sends another patch than the one it showed, or is handed a secret key.                                |
 | [`proof/`](../proof/prove.py)                           | The proof described above.                                                                                                                                                                       |
 
 ## Found something?

@@ -261,6 +261,7 @@ test("a bot closed everything first, and a finer rule comes after", { skip }, as
     suspects: [thief],
     rules: [patch],
   });
+  assert.match(compared, /moves the same money as the ledger did/);
   assert.match(compared, /WITHOUT A RULE\n {2}suspects: 6 calls, 6 went through/);
 
   const preview = await works("preview_patch", { fleet, ...patch });

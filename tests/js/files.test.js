@@ -49,8 +49,12 @@ test("the README links to what is deployed, and to the evidence", async () => {
   const contracts = [...readme.matchAll(/\/contract\/(C[A-Z2-7]{55})/g)].map(([, id]) => id);
   assert.deepEqual(contracts, [cliquet.contract, playground.contract]);
   const table = [...readme.matchAll(/^\|.*\[`?(\w+)`?\]\(.*\/tx\/([0-9a-f]{64})/gm)];
-  assert.equal(table.length, 12);
-  const steps = JSON.parse(evidence).stories.flatMap((story) => story.steps);
+  assert.equal(table.length, 14);
+  const { stories } = JSON.parse(evidence);
+  const steps = stories.flatMap((story) => story.steps);
+  const sent = steps.filter((step) => step.tx).length;
+  assert.match(readme, new RegExp(`All ${sent} transactions, in eight stories`));
+  assert.equal(stories.length, 8);
   for (const [line, result, tx] of table) {
     const step = steps.find((step) => step.tx === tx);
     assert.equal(step?.result.replace("ok", "accepted"), result, line);

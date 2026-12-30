@@ -171,7 +171,9 @@ export class Inquiry {
       );
       copy.put(new Map(elsewhere));
       for (const [key, entry] of tx.after) left.set(key, entry);
-      if (!tx.operation) continue;
+      // The guards of that night are what we compare with, so they stay out.
+      const governs = tx.calls[0]?.contract === this.cliquet.id;
+      if (!tx.operation || governs) continue;
       const outcome = await copy.play(tx.operation, tx.by, { ledger: tx.ledger, time: tx.time });
       const faithful = outcome.ok && sameMoves(outcome.moves, tx.moves);
       replays.push({ tx, faithful, ...verdict(outcome, contract, spec) });

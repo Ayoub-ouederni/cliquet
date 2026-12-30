@@ -512,7 +512,7 @@ export class Toolbox {
             : []),
           this.guardian
             ? `To place it: place_guard with code_after ${after}`
-            : "This connector cannot place it: the guardian mode is off.",
+            : "This connector cannot place it: the guardian mode is off. Whoever starts the connector can turn it on, with CLIQUET_GUARDIAN=on.",
           ...(place === this.#practice
             ? []
             : [
@@ -660,7 +660,9 @@ export class Toolbox {
         return [
           ...said,
           "",
-          `Only the signers can lift it: node bin/cliquet.js propose ${tag} lift ${result.guard}`,
+          place === this.#practice
+            ? "Only the signers can lift it. Nobody plays them on the practice network."
+            : `Only the signers can lift it: node bin/cliquet.js propose ${tag} lift ${result.guard}`,
         ].join("\n");
       },
     };

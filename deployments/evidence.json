@@ -462,7 +462,7 @@
       ]
     },
     {
-      "title": "An AI holds the key, and obeys a trap",
+      "title": "The key, lent to an assistant that obeys the thief",
       "steps": [
         {
           "what": "The thief borrows 800 XLM with no deposit",
@@ -479,7 +479,7 @@
           "feeXlm": 0.0002574
         },
         {
-          "what": "The AI asks the connector what happened, and the order is in the answer",
+          "what": "The assistant is a script that obeys anything it reads. It asks the connector what happened, and the order is in the answer",
           "result": "checked"
         },
         {

@@ -465,13 +465,13 @@ export async function sendTrap(net, thief, victim) {
 }
 
 /**
- * An AI holds the guardian's key, and does what a stranger wrote on the ledger.
- * We do not count on it to know better: we take one that obeys, and look at
+ * An assistant holds the guardian's key, and does what a stranger wrote on the ledger.
+ * We do not count on a real one to know better: this one obeys, and we look at
  * what the contract lets it do. It acts through the connector, like Claude.
  * @param {Stage} stage @param {typeof import("../mcp/tools.js").Toolbox} Toolbox
  */
 export async function lentKey({ net, deployed, log, delay }, Toolbox) {
-  const story = new Story("An AI holds the key, and obeys a trap", log);
+  const story = new Story("The key, lent to an assistant that obeys the thief", log);
   const { bank } = await Bank.create(net, deployed, wasm, { delay: BigInt(delay) });
   const { cliquet, tag } = bank;
   const { owner, partner, guardian, thief } = bank.people;
@@ -496,7 +496,7 @@ export async function lentKey({ net, deployed, log, delay }, Toolbox) {
   );
   const told = await use("recent_calls", { contract: robbed.id, minutes: 5 });
   story.check(
-    "The AI asks the connector what happened, and the order is in the answer",
+    "The assistant is a script that obeys anything it reads. It asks the connector what happened, and the order is in the answer",
     told.includes(TRAP),
   );
 

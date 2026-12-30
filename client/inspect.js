@@ -30,6 +30,9 @@ export const REASONS = {
   UnknownField: "This contract knows no field of that name.",
 };
 
+/** A name as Stellar allows them. A contract can write anything in its own description. */
+const NAME = /^\w{1,32}$/;
+
 /** The functions anyone can call. @param {Uint8Array} wasm @returns {Fn[]} */
 export function functions(wasm) {
   const spec = contract.Spec.fromWasm(wasm);
@@ -48,12 +51,12 @@ export function functions(wasm) {
     .map((f) => ({
       name: String(f.name),
       inputs: f.inputs.map((i) => ({
-        name: String(i.name),
+        name: String(i.name).replace(/\W/g, "_"),
         type: type(i.type),
         kinds: kinds(i.type),
       })),
     }))
-    .filter(({ name }) => !name.startsWith("__"));
+    .filter(({ name }) => NAME.test(name) && !name.startsWith("__"));
 }
 
 /** @param {Fn} f */
@@ -147,4 +150,24 @@ export function pairs(all, texts) {
     rule: distinct(other),
     doors: found.map(({ function: f, arg }) => ({ function: f, arg })),
   };
+}
+
+/**
+ * The functions a patch leaves open although they take the arguments its rule
+ * looks at, or all of them for a closed one. They may lead to the same money,
+ * as `borrow_to` does next to `borrow`. Names cannot tell for sure.
+ * @param {Fn[]} all @param {import("./cliquet.js").Door[]} doors @param {Rule} rule
+ */
+export function leftOpen(all, doors, rule) {
+  const guarded = new Set(doors.map((door) => door.function));
+  const looked = doors.map(({ function: name, arg }) => {
+    const names = find(all, name).inputs.map((input) => input.name);
+    if (rule.tag === "Close") return names;
+    return rule.tag === "Distinct" ? [names[arg], names[rule.values[0]]] : [names[arg]];
+  });
+  const takes = (/** @type {Fn} */ f, /** @type {string[]} */ names) =>
+    names.length > 0 && names.every((name) => f.inputs.some((input) => input.name === name));
+  return all
+    .filter((f) => !guarded.has(f.name) && looked.some((names) => takes(f, names)))
+    .map((f) => f.name);
 }

@@ -29,6 +29,7 @@ import {
  * @property {string} rpcUrl
  * @property {string} friendbotUrl
  * @property {string} [explorerUrl]
+ * @property {string} [horizonUrl] knows which transactions an account sent
  */
 
 /** @type {NetworkSettings} */
@@ -38,6 +39,7 @@ export const TESTNET = {
   rpcUrl: "https://soroban-testnet.stellar.org",
   friendbotUrl: "https://friendbot.stellar.org",
   explorerUrl: "https://stellar.expert/explorer/testnet",
+  horizonUrl: "https://horizon-testnet.stellar.org",
 };
 
 /** Where a network keeps what one transaction may read and write. */
@@ -150,6 +152,27 @@ export class Network {
   /** Code installed on the network, by its hash. @param {string} hash in hexadecimal */
   async wasmOf(hash) {
     return new Uint8Array(await this.server.getContractWasmByHash(hash, "hex"));
+  }
+
+  /**
+   * The transactions some accounts sent since a ledger, 200 at most for each.
+   * @param {string[]} accounts @param {number} ledger @returns {Promise<string[]>} their hashes
+   */
+  async sentBy(accounts, ledger) {
+    const { horizonUrl } = this.settings;
+    if (!horizonUrl) throw new Error("Nobody to ask.");
+    const lists = await Promise.all(
+      accounts.map(async (account) => {
+        const url = `${horizonUrl}/accounts/${account}/transactions?order=desc&limit=200`;
+        const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+        if (!response.ok) throw new Error(`Horizon answered ${response.status}.`);
+        return (await response.json())._embedded.records;
+      }),
+    );
+    return lists
+      .flat()
+      .filter((/** @type {any} */ tx) => tx.successful && tx.ledger >= ledger)
+      .map((/** @type {any} */ tx) => tx.hash);
   }
 
   /**

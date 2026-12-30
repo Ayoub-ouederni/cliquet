@@ -74,6 +74,7 @@ test("inspect and preview need no key", async () => {
   const { out } = await run(["preview", VAULT, "borrow", "--cap", "500"]);
   assert.match(out, /borrow capped at 500 in total: \d+ bytes more/);
   assert.match(out, /error 9003, CapReached/);
+  assert.match(out, /Still open, with the same arguments: .*borrow_to/);
   const daily = await run(["preview", VAULT, "borrow", "--cap", "500", "--per", "1d"]);
   assert.match(daily.out, /borrow capped at 500 per day: \d+ bytes more/);
 });

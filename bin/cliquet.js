@@ -3,12 +3,10 @@
 /** The command line: the same client as the page, for teams and their bots. */
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { COMMANDS } from "./commands.js";
-import { Network, Refused, TESTNET } from "../client/network.js";
+import { COMMANDS, explain } from "./commands.js";
+import { Network, TESTNET } from "../client/network.js";
 import { artifact, deployment, loadEngine, xlmContract } from "../client/node.js";
 import { Cliquet } from "../client/cliquet.js";
-import { CannotPatch } from "../client/engine.js";
-import { REASONS } from "../client/inspect.js";
 import { preparePractice } from "../client/practice.js";
 
 const HELP = `Cliquet: emergency patches for Stellar contracts that can only say no.
@@ -36,6 +34,8 @@ Decide (with the key of an account in CLIQUET_SECRET)
                                       swap:token_in:token_out
   without <fleet> <field>=<number> <function>...
                                       refuse a list with such an item, as in request_type=4
+                                      (--expect <hash> with any of the four sends nothing
+                                      unless the result is what a preview gave)
   propose <fleet> lift <guard> | replace <hash> | configure <fleet.json>
   approve | execute | cancel <fleet> <proposal>
 
@@ -47,7 +47,7 @@ Guard
                                       for each token of the pool), --supply total_supply,
                                       --cap, --per, --distinct, --without, --webhook
 
-A <contract> is an address (C...) or a .wasm file. Totals are in the smallest
+A <contract> is an address (C...), the hash of its code or a .wasm file. Totals are in the smallest
 unit of the token. A capped function counts its argument called "amount", or the
 one you give by name or by position from 0, as in borrow:1.
 
@@ -74,6 +74,7 @@ const OPTIONS = /** @type {const} */ ({
   drop: { type: "string" },
   window: { type: "string", default: "300" },
   webhook: { type: "string" },
+  expect: { type: "string" },
 });
 
 /** @param {string} name */
@@ -87,16 +88,6 @@ async function connect(name) {
   const network = new Network({ name, ...settings });
   const token = xlmContract(settings.passphrase);
   return { network, deployed: { cliquet: { contract: cliquet }, token } };
-}
-
-/** @param {unknown} e */
-function explain(e) {
-  if (e instanceof CannotPatch) return REASONS[e.message] ?? e.message;
-  const { reason, message, detail } = /** @type {any} */ (e);
-  if (reason) return `Refused: ${reason.name}. ${reason.meaning}`;
-  if (e instanceof Refused)
-    return `Refused: ${message}\n${detail === message ? "" : detail}`.trim();
-  return message;
 }
 
 async function main() {
@@ -115,6 +106,8 @@ async function main() {
     cliquet: new Cliquet(network, deployed.cliquet.contract, artifact("cliquet")),
     say: (words) => options.json || console.log(words),
   });
+  // What was compared differs by more than guards.
+  if (result?.surprises?.length > 0) process.exitCode = 1;
   if (options.json && result !== undefined) {
     const plain = (/** @type {string} */ _key, /** @type {any} */ value) => {
       if (typeof value === "bigint") return value.toString();

@@ -199,6 +199,11 @@ describe("the August 2026 file", { concurrency: true }, () => {
           page.locator(s),
         );
         const shows = async (a, b, clue) => {
+          // A busy computer may draw a moment after the click.
+          await taken
+            .filter({ hasText: a })
+            .waitFor({ timeout: 5_000 })
+            .catch(() => {});
           assert.deepEqual([await taken.innerText(), await saved.innerText()], [a, b], clue);
           assert.equal(await overflow(page), 0, `${clue}: wider than the screen`);
         };

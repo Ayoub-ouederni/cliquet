@@ -3,16 +3,20 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Address, Keypair, StrKey } from "@stellar/stellar-sdk";
 import { hex, sha256 } from "../client/cliquet.js";
+import { CannotPatch } from "../client/engine.js";
 import {
   amountOf,
   door,
   functions,
+  leftOpen,
   listOf,
   pairOf,
   pairs,
+  REASONS,
   signature,
   upgradeOf,
 } from "../client/inspect.js";
+import { Refused } from "../client/network.js";
 import {
   cap,
   capPer,
@@ -38,6 +42,7 @@ import { Watchman } from "../client/watch.js";
  * @property {import("../client/engine.js").Engine} engine
  * @property {import("../client/cliquet.js").Cliquet} cliquet
  * @property {(words: string) => void} say for people, silent with --json
+ * @property {() => Keypair} [key] signs, instead of CLIQUET_SECRET
  */
 
 /** @param {number | bigint} n */
@@ -53,7 +58,7 @@ function need(value, what) {
 }
 
 /** The key that signs, which never appears in a command or in what we print. */
-function key() {
+export function key() {
   const secret = process.env.CLIQUET_SECRET;
   if (!secret) throw new Error("Put the secret key of the account that signs in CLIQUET_SECRET.");
   if (!StrKey.isValidEd25519SecretSeed(secret))
@@ -63,8 +68,9 @@ function key() {
 
 /** @param {Context} context @param {string | undefined} source an address or a file */
 async function codeFrom({ network }, source) {
-  const from = need(source, "a contract, as an address or a .wasm file");
+  const from = need(source, "a contract, as an address, the hash of its code or a .wasm file");
   if (StrKey.isValidContract(from)) return network.codeOf(from);
+  if (/^[0-9a-f]{64}$/.test(from)) return network.wasmOf(from);
   if (!existsSync(from)) throw new Error(`${from} is not a contract address, nor a file.`);
   return new Uint8Array(readFileSync(from));
 }
@@ -84,7 +90,7 @@ async function nextOfFleet(context, tag) {
 }
 
 /** @param {import("../client/rules.js").Rule} rule @param {import("../client/cliquet.js").Door[]} doors */
-const describe = (rule, doors) =>
+export const describe = (rule, doors) =>
   `${doors.map((d) => d.function).join(" + ")} ${inWords(rule, doors[0].arg)}`;
 
 /** @param {string} total */
@@ -98,7 +104,7 @@ function units(total) {
  * @param {Record<string, any>} options @param {import("../client/inspect.js").Fn[]} all
  * @param {string[]} names
  */
-function ruleFrom(options, all, names) {
+export function ruleFrom(options, all, names) {
   const asked = ["cap", "distinct", "without"].filter((name) => options[name] !== undefined);
   if (asked.length > 1) throw new Error("Choose one rule: --cap, --distinct or --without.");
   if (options.per && options.cap === undefined) throw new Error("--per goes with --cap.");
@@ -136,10 +142,14 @@ function signalsFrom({ weight, supply, token, drop }, xlm) {
 /** @param {Context} context @param {string} tag @param {string[]} names @param {Record<string, any>} rules */
 async function patch(context, tag, names, rules) {
   const { cliquet, engine, options, say } = context;
-  const guardian = key();
+  const guardian = (context.key ?? key)();
   const { code, number } = await nextOfFleet(context, tag);
   const { rule, doors } = ruleFrom(rules, functions(code), names);
   const predicted = hex(sha256(engine.patch(code, doors, rule, number)));
+  if (options.expect && options.expect !== predicted)
+    throw new Error(
+      `Nothing was sent: this patch would give ${predicted}, not ${options.expect}. The fleet may have changed since the preview.`,
+    );
   const receipt = await cliquet.emergency(guardian, tag, code, doors, rule, options.vault?.[0]);
   const installed = hex(receipt.value);
   if (installed !== predicted)
@@ -168,6 +178,16 @@ async function decide({ args, options, cliquet, say }, what) {
     );
   }
   return { transaction: receipt.hash };
+}
+
+/** Why something did not work, in words. @param {unknown} e @returns {string} */
+export function explain(e) {
+  if (e instanceof CannotPatch) return REASONS[e.message] ?? e.message;
+  const { reason, message, detail } = /** @type {any} */ (e);
+  if (reason) return `Refused: ${reason.name}. ${reason.meaning}`;
+  if (e instanceof Refused)
+    return `Refused: ${message}\n${detail === message ? "" : detail}`.trim();
+  return message;
 }
 
 /** @type {Record<string, (context: Context) => Promise<any>>} */
@@ -227,12 +247,15 @@ export const COMMANDS = {
       ? await nextOfFleet(context, source)
       : { code: await codeFrom(context, source), number: 0 };
     need(names[0], "the functions to guard");
-    const { rule, doors } = ruleFrom(options, functions(code), names);
+    const all = functions(code);
+    const { rule, doors } = ruleFrom(options, all, names);
     const patched = engine.patch(code, doors, rule, number);
+    const open = leftOpen(all, doors, rule);
     say(
       fleet ? `The next patch of this fleet, number ${number}.` : "As the first patch of a fleet.",
     );
     say(`${describe(rule, doors)}: ${patched.length - code.length} bytes more.`);
+    if (open.length > 0) say(`Still open, with the same arguments: ${open.join(", ")}.`);
     say(`sha256 before ${hex(sha256(code))}\nsha256 after  ${hex(sha256(patched))}`);
     for (const guard of compare(code, patched).added) {
       say(`\nThe guard of ${guard.door}, ${guard.bytes.length} bytes:`);
@@ -258,7 +281,6 @@ export const COMMANDS = {
     say(`${untouched} functions are identical to the byte, ${added.length} guards were added.`);
     for (const guard of added) say(`  a guard on ${guard.door}, ${guard.bytes.length} bytes`);
     for (const surprise of surprises) say(`  NOT A PATCH: ${surprise}`);
-    if (surprises.length > 0) process.exitCode = 1;
     return { untouched, guards: added.map((guard) => guard.door), surprises };
   },
 

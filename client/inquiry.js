@@ -4,7 +4,13 @@
  * had been there. Both answers come from playing the real calls again on a
  * copy, from the state the ledger had before them.
  */
-import { contract as sdk, nativeToScVal, Operation, scValToNative } from "@stellar/stellar-sdk";
+import {
+  contract as sdk,
+  nativeToScVal,
+  Operation,
+  scValToNative,
+  StrKey,
+} from "@stellar/stellar-sdk";
 import { hex, sha256 } from "./cliquet.js";
 import { Copy, instanceKey, runs } from "./copy.js";
 import { history, PACE } from "./history.js";
@@ -24,6 +30,7 @@ import { explain, GUARD_ERRORS } from "./refusals.js";
  * @property {Map<string, bigint>} books the same, as the contract itself says, if it does
  * @property {number | null} share what one of its shares is worth, if it has some
  */
+/** @typedef {{ tokens: string[], whole: boolean }} Tokens of a contract, and whether that is all it owns */
 /** @typedef {{ tx: Past, result: "passed" | "refused" | "failed", why: string | null, faithful: boolean }} Replay `refused` by a guard, or `failed` by itself. `faithful` if the same money moved as on the ledger */
 
 const address = (/** @type {string} */ text) => nativeToScVal(text, { type: "address" });
@@ -86,21 +93,35 @@ export class Inquiry {
     return Copy.of(this.network, this.practice);
   }
 
-  /** The tokens that moved in or out of a contract. @param {string} contract @param {{ moves: Move[] }[]} all */
-  tokensMoved(contract, all) {
-    const moves = all.flatMap(({ moves }) => moves);
-    const near = moves.filter(({ from, to }) => from === contract || to === contract);
-    return [...new Set(near.map(({ token }) => token))].filter((token) => token !== contract);
+  /**
+   * The tokens a contract works with: those it lists or, failing that, those it
+   * moved itself. Being paid proves nothing, as anyone can make a contract that
+   * says it paid this one, and give it the name of a real token.
+   * @param {Copy} copy @param {string} contract @param {sdk.Spec} spec @param {Past[]} all
+   * @returns {Promise<Tokens>}
+   */
+  async tokensOf(copy, contract, spec, all) {
+    const names = new Set(spec.funcs().map((f) => String(f.name)));
+    /** @type {any} */
+    let listed = null;
+    if (names.has("get_tokens")) listed = await copy.read(contract, "get_tokens");
+    else if (names.has("token_0") && names.has("token_1"))
+      listed = [await copy.read(contract, "token_0"), await copy.read(contract, "token_1")];
+    if (Array.isArray(listed) && listed.length > 0 && listed.every(StrKey.isValidContract))
+      return { tokens: [...new Set(listed)], whole: true };
+    const tokens = [...new Set(all.flatMap(({ calls }) => movedBy(contract, calls)))];
+    return { tokens, whole: tokens.length === 1 };
   }
 
   /**
    * What a contract owns on a copy and, if it has shares, what one is worth:
    * the product of what it owns, each to the power of its weight, for each
    * share. Pools with weights say them. The others count every token the same.
-   * @param {Copy} copy @param {string} contract @param {sdk.Spec} spec @param {string[]} tokens
+   * Nothing is said of a share if we may not know all that is behind it.
+   * @param {Copy} copy @param {string} contract @param {sdk.Spec} spec @param {Tokens} owned
    * @returns {Promise<State>}
    */
-  async state(copy, contract, spec, tokens) {
+  async state(copy, contract, spec, { tokens, whole }) {
     const names = spec.funcs().map((f) => String(f.name));
     const supply = names.find((name) => /^(get_)?total_(supply|shares)$/.test(name));
     const me = [address(contract)];
@@ -113,19 +134,18 @@ export class Inquiry {
       const said = says && (await copy.read(contract, "get_balance", [address(token)]));
       if (typeof said === "bigint") books.set(token, said);
     }
-    if (!supply) return state;
+    if (!supply || !whole) return state;
     const issued = Number(await copy.read(contract, supply));
-    const owned = tokens.filter((token) => /** @type {bigint} */ (held.get(token)) > 0n);
-    if (!(issued > 0) || owned.length === 0) return state;
+    if (!(issued > 0)) return state;
     /** @type {number[]} */
     const weights = [];
-    for (const token of owned) {
+    for (const token of tokens) {
       const known = names.includes("get_normalized_weight");
       const said = known && (await copy.read(contract, "get_normalized_weight", [address(token)]));
       weights.push(Number(said || 1));
     }
     const total = weights.reduce((a, b) => a + b, 0);
-    const worth = owned.reduce(
+    const worth = tokens.reduce(
       (product, token, i) => product * Number(held.get(token)) ** (weights[i] / total),
       1,
     );
@@ -151,7 +171,7 @@ export class Inquiry {
    * Plays a period again from its beginning, with a rule in force or without.
    * @param {string} contract @param {Past[]} past oldest first
    * @param {Uint8Array} code what the contract runs
-   * @param {string[]} tokens to follow
+   * @param {Tokens} tokens to follow
    */
   async replay(contract, past, code, tokens) {
     const copy = await this.copy();
@@ -188,13 +208,15 @@ export class Inquiry {
   async overview(contract, past) {
     const { code } = await this.codeThen(contract, past);
     const spec = sdk.Spec.fromWasm(code);
-    const tokens = this.tokensMoved(contract, past);
     const [then, now] = await Promise.all([this.copy(), this.copy()]);
     then.rewind(past);
+    // A guard in force may have closed the functions we ask.
+    for (const copy of [then, now]) await copy.install(contract, code);
+    const tokens = await this.tokensOf(now, contract, spec, past);
     const [before, after] = await Promise.all(
       [then, now].map((copy) => this.state(copy, contract, spec, tokens)),
     );
-    return { code, before, after };
+    return { code, before, after, tokens: tokens.tokens };
   }
 
   /**
@@ -207,17 +229,13 @@ export class Inquiry {
     const copy = await this.copy();
     copy.rewind(since);
     await copy.install(contract, code);
-    const tokens = this.tokensMoved(contract, [tx]);
-    // A pool can lose the value of a share without any money moving.
-    const listed = await copy.read(contract, "get_tokens").catch(() => null);
-    for (const token of Array.isArray(listed) ? listed : [])
-      if (!tokens.includes(token)) tokens.push(token);
+    const tokens = await this.tokensOf(copy, contract, spec, since);
     const before = await this.state(copy, contract, spec, tokens);
     const { ledger, time } = tx;
     const outcome = tx.operation && (await copy.play(tx.operation, tx.by, { ledger, time }));
     const after = await this.state(copy, contract, spec, tokens);
     const faithful = Boolean(outcome?.ok) && sameMoves(outcome?.moves ?? [], tx.moves);
-    return { code, fleet, before, after, faithful };
+    return { code, fleet, before, after, faithful, tokens: tokens.tokens };
   }
 
   /**
@@ -231,7 +249,9 @@ export class Inquiry {
     const born = all.findLastIndex(({ before }) => before.get(instanceKey(contract)) === null);
     const past = all.slice(born + 1);
     const { code, number, fleet } = await this.codeThen(contract, past);
-    const tokens = this.tokensMoved(contract, past);
+    const now = await this.copy();
+    await now.install(contract, code);
+    const tokens = await this.tokensOf(now, contract, sdk.Spec.fromWasm(code), past);
     const play = async (/** @type {Uint8Array} */ version) => {
       const world = await this.replay(contract, past, version, tokens);
       const tries = [];
@@ -253,7 +273,7 @@ export class Inquiry {
     }
     // Played again without any rule, everything must go as it went.
     const faithful = without.replays.every((replay) => replay.faithful);
-    return { fleet, past, without, worlds, faithful, tokens };
+    return { fleet, past, without, worlds, faithful, tokens: tokens.tokens };
   }
 }
 
@@ -269,6 +289,19 @@ function verdict({ ok, code, origin, error }, contract, spec) {
   if (origin !== contract) return { result: "failed", why: `error ${code} of ${origin}` };
   const why = explain(code, spec)?.name.replace(/\W/g, "_") ?? `error ${code}`;
   return { result: GUARD_ERRORS[code] ? "refused" : "failed", why };
+}
+
+/** The functions of a token that move money. */
+const MOVES = /^(transfer|transfer_from|mint|burn|burn_from|clawback)$/;
+
+/** The tokens a contract moved itself. @param {string} contract @param {Past["calls"]} calls */
+function movedBy(contract, calls) {
+  /** Who called at each depth. @type {string[]} */
+  const above = [];
+  return calls.flatMap(({ contract: token, function: name, depth }) => {
+    above[depth] = token;
+    return depth > 0 && above[depth - 1] === contract && MOVES.test(name) ? [token] : [];
+  });
 }
 
 /** @param {Move[]} a @param {Move[]} b */

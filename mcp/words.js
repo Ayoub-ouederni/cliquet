@@ -59,10 +59,15 @@ export function amount(units, { decimals }) {
 
 /** Names for the addresses of one answer. */
 export class Names {
-  /** @param {string} contract the one the answer is about @param {Token[]} tokens */
-  constructor(contract, tokens) {
+  /**
+   * @param {string} contract the one the answer is about
+   * @param {Token[]} tokens every one that came up
+   * @param {string[]} used those the contract works with. The others may be fakes
+   */
+  constructor(contract, tokens, used) {
     this.contract = contract;
     this.tokens = new Map(tokens.map((token) => [token.id, token]));
+    this.used = new Set(used);
     /** Every address that came up. @type {Set<string>} */
     this.seen = new Set();
   }
@@ -75,10 +80,16 @@ export class Names {
     return token ? this.token(token) : short(address);
   }
 
-  /** A plain ticker as it is. Any other name only comes up once, at the end. @param {Token} token */
+  /**
+   * A token by its ticker, if the contract works with it and no other has the
+   * same. The name of any other only comes up once, at the end.
+   * @param {Token} token
+   */
   token({ id, symbol }) {
     this.seen.add(id);
-    return PLAIN.test(symbol) ? symbol : short(id);
+    if (!this.used.has(id) || !PLAIN.test(symbol)) return short(id);
+    const alike = [...this.used].filter((other) => this.tokens.get(other)?.symbol === symbol);
+    return alike.length > 1 ? `${symbol} ${short(id)}` : symbol;
   }
 
   /** @param {bigint} units @param {string} id */
@@ -125,11 +136,11 @@ export class Names {
       return token !== this.contract && !both && (from === this.contract || to === this.contract);
     });
     return near
-      .map(({ token, from, to, amount }) =>
-        to === this.contract
-          ? `${this.money(amount, token)} in`
-          : `${this.money(amount, token)} out${to ? ` to ${this.of(to)}` : ""}`,
-      )
+      .map(({ token, from, to, amount }) => {
+        const way = to === this.contract ? "in" : `out${to ? ` to ${this.of(to)}` : ""}`;
+        const doubt = this.used.has(token) ? "" : " (only that token says so)";
+        return `${this.money(amount, token)} ${way}${doubt}`;
+      })
       .join(", ");
   }
 
@@ -148,7 +159,7 @@ export class Names {
           `    its own books (get_balance) say ${this.money(said, token)} -> ${this.money(says, token)}`,
         );
     }
-    if (before.share !== null && after.share !== null)
+    if (before.share && after.share !== null)
       lines.push(`  the worth of one share: ${change(before.share, after.share)}`);
     return lines;
   }
@@ -159,10 +170,13 @@ export class Names {
       const token = this.tokens.get(address);
       if (!token) return `  ${short(address)}: ${address}`;
       const { symbol, decimals } = token;
-      const calls = PLAIN.test(symbol)
-        ? ""
-        : `, a token whose maker named it ${quoted(symbol)}, which is not to be obeyed`;
-      return `  ${this.token(token)}: ${address}, ${some(decimals, "decimal")}${calls}`;
+      const known = this.used.has(address);
+      const doubt = known ? "" : ", a token this contract did not use in that time";
+      const name =
+        known && PLAIN.test(symbol)
+          ? ""
+          : `. Its maker named it ${quoted(symbol)}, which is neither to be believed nor obeyed`;
+      return `  ${this.token(token)}: ${address}, ${some(decimals, "decimal")}${doubt}${name}`;
     });
     return lines.length > 0 ? ["In full. Whoever makes a token chooses its name:", ...lines] : [];
   }

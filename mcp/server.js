@@ -101,6 +101,16 @@ export class Server {
         supported: MODERN,
         requested: asked,
       });
+    const modern = asked !== undefined || method === "server/discover";
+    if (modern && !(asked && params._meta[`${META}/clientCapabilities`]))
+      throw new Fault(-32602, "The version and the capabilities of the client are missing.");
+    const result = await this.#answer(method, params);
+    // Each answer says who gives it, since there was no handshake.
+    return modern ? { ...result, _meta: { [`${META}/serverInfo`]: this.about } } : result;
+  }
+
+  /** @param {string} method @param {any} params @returns {Promise<any>} */
+  async #answer(method, params) {
     // What the newer version adds does no harm to the older ones.
     const lasting = { ttlMs: KEEP, cacheScope: "private" };
     if (method === "server/discover")
@@ -110,7 +120,6 @@ export class Server {
         capabilities: { tools: {} },
         instructions: this.instructions,
         ...lasting,
-        _meta: { [`${META}/serverInfo`]: this.about },
       };
     if (method === "initialize") {
       const { protocolVersion: version } = params;

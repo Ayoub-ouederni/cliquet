@@ -255,7 +255,7 @@ export const COMMANDS = {
       fleet ? `The next patch of this fleet, number ${number}.` : "As the first patch of a fleet.",
     );
     say(`${describe(rule, doors)}: ${patched.length - code.length} bytes more.`);
-    if (open.length > 0) say(`Still open, with the same arguments: ${open.join(", ")}.`);
+    if (open.length > 0) say(`Still open, and much alike: ${open.join(", ")}.`);
     say(`sha256 before ${hex(sha256(code))}\nsha256 after  ${hex(sha256(patched))}`);
     for (const guard of compare(code, patched).added) {
       say(`\nThe guard of ${guard.door}, ${guard.bytes.length} bytes:`);

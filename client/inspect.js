@@ -153,21 +153,25 @@ export function pairs(all, texts) {
 }
 
 /**
- * The functions a patch leaves open although they take the arguments its rule
- * looks at, or all of them for a closed one. They may lead to the same money,
- * as `borrow_to` does next to `borrow`. Names cannot tell for sure.
+ * The functions a patch leaves open although they may lead to the same money,
+ * as `borrow_to` does next to `borrow`: they take the arguments its rule looks
+ * at or, for a rule about an amount or about everything, the same addresses.
+ * Names cannot tell for sure.
  * @param {Fn[]} all @param {import("./cliquet.js").Door[]} doors @param {Rule} rule
  */
 export function leftOpen(all, doors, rule) {
   const guarded = new Set(doors.map((door) => door.function));
-  const looked = doors.map(({ function: name, arg }) => {
-    const names = find(all, name).inputs.map((input) => input.name);
-    if (rule.tag === "Close") return names;
-    return rule.tag === "Distinct" ? [names[arg], names[rule.values[0]]] : [names[arg]];
-  });
-  const takes = (/** @type {Fn} */ f, /** @type {string[]} */ names) =>
-    names.length > 0 && names.every((name) => f.inputs.some((input) => input.name === name));
-  return all
-    .filter((f) => !guarded.has(f.name) && looked.some((names) => takes(f, names)))
-    .map((f) => f.name);
+  const names = (/** @type {Input[]} */ inputs) => inputs.map((input) => input.name);
+  const takes = (/** @type {Fn} */ f, /** @type {string[]} */ wanted) =>
+    wanted.length > 0 && wanted.every((name) => names(f.inputs).includes(name));
+  const alike = (/** @type {Fn} */ f) =>
+    doors.some(({ function: name, arg }) => {
+      const { inputs } = find(all, name);
+      const people = names(inputs.filter(({ type }) => type === "Address"));
+      if (rule.tag === "Close") return takes(f, people);
+      if (rule.tag === "Distinct") return takes(f, names([inputs[arg], inputs[rule.values[0]]]));
+      if (takes(f, names([inputs[arg]]))) return true;
+      return rule.tag !== "Without" && Boolean(amountOf(f)) && takes(f, people);
+    });
+  return all.filter((f) => !guarded.has(f.name) && alike(f)).map((f) => f.name);
 }

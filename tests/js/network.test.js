@@ -160,3 +160,22 @@ test("a bot that sees nothing for a while says so", async () => {
   clear = false;
   assert.equal(await looks(9), 0, "it counts from the last look that told something");
 });
+
+test("the practice network gives the events of the ledgers asked for, and no others", async () => {
+  const { network, deployed } = await preparePractice(artifact);
+  await emergency({ net: network, deployed, log: () => {}, delay: 2 });
+  const filters = [{ type: "contract", contractIds: [deployed.cliquet.contract] }];
+  const ledgers = async (startLedger, endLedger) => {
+    const { events } = await network.server.getEvents({ startLedger, endLedger, filters });
+    return events.map(({ ledger }) => ledger);
+  };
+  const { oldestLedger } = await network.server.getHealth();
+  const all = await ledgers(oldestLedger);
+  assert.ok(new Set(all).size > 2);
+  const [from, to] = [all[1], all.at(-1)];
+  // The last one is not included.
+  assert.deepEqual(
+    await ledgers(from, to),
+    all.filter((ledger) => ledger >= from && ledger < to),
+  );
+});

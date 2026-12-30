@@ -72,7 +72,9 @@ pub fn find(ledger: &Ledger, params: &Value) -> Result<Value, Failure> {
     let mut outcomes: Vec<_> = ledger
         .transactions
         .iter()
-        .filter(|(_, outcome)| (start.unwrap_or_default()..end).contains(&outcome.ledger.into()))
+        .filter(|(_, outcome)| {
+            (start.unwrap_or_default()..end).contains(&u64::from(outcome.ledger))
+        })
         .collect();
     outcomes.sort_by_key(|(_, outcome)| outcome.ledger);
     let found: Vec<Value> = outcomes

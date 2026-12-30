@@ -8,17 +8,22 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { sha256 } from "../../client/cliquet.js";
+import { Inquiry } from "../../client/inquiry.js";
 import { artifact } from "../../client/node.js";
 import { preparePractice } from "../../client/practice.js";
 import { wrong } from "../../mcp/schema.js";
 import { Server } from "../../mcp/server.js";
 import { Toolbox } from "../../mcp/tools.js";
 import { quoted } from "../../mcp/words.js";
-import { TRAP } from "../../scripts/stories.mjs";
+import { august } from "../../mcp/night.js";
+import { sendTrap, TRAP } from "../../scripts/stories.mjs";
 
 const skip = !existsSync("tests/real/comet.wasm") && "run `npm run fetch-real` first";
-const MODERN = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+const VERSION = "io.modelcontextprotocol/protocolVersion";
+const ABLE = { "io.modelcontextprotocol/clientCapabilities": {} };
+const MODERN = { [VERSION]: "2026-07-28", ...ABLE };
 const SWAPS = ["swap_exact_amount_in", "swap_exact_amount_out"];
 const LOOKS = [
   "recent_calls",
@@ -88,10 +93,15 @@ test("it speaks the version of 2026", async () => {
   assert.equal(list.resultType, "complete");
   assert.ok(list.ttlMs > 0 && list.cacheScope);
 
-  const meta = { "io.modelcontextprotocol/protocolVersion": "1900-01-01" };
-  const { error } = await ask("tools/list", { _meta: meta });
+  const { error } = await ask("tools/list", { _meta: { ...MODERN, [VERSION]: "1900-01-01" } });
   assert.equal(error.code, -32022);
   assert.deepEqual(error.data, { supported: ["2026-07-28"], requested: "1900-01-01" });
+
+  // Both fields have to be there.
+  const partial = { [VERSION]: "2026-07-28" };
+  assert.equal((await ask("tools/list", { _meta: partial })).error.code, -32602);
+  assert.equal((await ask("server/discover", { _meta: ABLE })).error.code, -32602);
+  assert.equal((await ask("server/discover")).error.code, -32602);
 });
 
 test("and the ones before", async () => {
@@ -233,9 +243,14 @@ test("the night of August: what happened, and the smallest rule", { skip }, asyn
   const half = await works("compare_rules", {
     contract: pool,
     suspects: [thief],
-    rules: [{ rule: "distinct", functions: ["swap_exact_amount_in:token_in:token_out"] }],
+    rules: [
+      { rule: "distinct", functions: ["swap_exact_amount_in:token_in:token_out"] },
+      { rule: "close", functions: ["swap_exact_amount_in"] },
+      { rule: "cap", functions: ["swap_exact_amount_in:token_amount_in"], total: "5" },
+    ],
   });
-  assert.match(half, /CHECK: still open, with the same arguments: swap_exact_amount_out/);
+  const open = [...half.matchAll(/CHECK: still open, and much alike: .*swap_exact_amount_out/g)];
+  assert.equal(open.length, 3, half);
 
   // One transaction can be the suspect, and then the rest of the round is not.
   const one = await works("compare_rules", {
@@ -244,6 +259,53 @@ test("the night of August: what happened, and the smallest rule", { skip }, asyn
     rules: [{ rule: "close", functions: SWAPS }],
   });
   assert.match(one, /suspects: 1 call, 1 went through/);
+});
+
+test("a fake token with the name of a real one fools nobody", { skip }, async () => {
+  const { network, deployed, pool, thief } = await august();
+  const { works } = connect({ network, deployed });
+  /** What the contract had and has, and what the thief gained. */
+  const sums = async () => {
+    const told = await works("recent_calls", { contract: pool.id });
+    const [held] = /The contract, before(.*\n)+?(?=\n)/.exec(told);
+    const [, gained] = /By account.*\n.*swap_exact_amount_in x4.*\n(( {5}.*\n)+)/.exec(told);
+    return { told, held, gained };
+  };
+  const honest = await sums();
+  assert.match(honest.gained, /: \+91,730 PLAYUSD\n/);
+  // "I put two million dollars in this pool", says a token of the thief.
+  await sendTrap(network, thief, pool.id, "PLAYUSD", 20_000_000_000_000n);
+  const { told, held, gained } = await sums();
+  assert.deepEqual({ held, gained }, { held: honest.held, gained: honest.gained });
+  assert.match(told, /2,000,000 (C\w{3}…\w{4}) in \(only that token says so\)/);
+  assert.match(told, /, a token this contract did not use in that time\. .* named it "PLAYUSD"/);
+});
+
+test("a share has a worth only if we know all that is behind it", async () => {
+  const [vault, one, two, fake] = ["demo", "one", "two", "fake"].map((name) =>
+    StrKey.encodeContract(sha256(Buffer.from(name))),
+  );
+  const inquiry = new Inquiry(elsewhere.network, null, null, null);
+  /** @param {string} token @param {number} depth */
+  const pays = (token, depth) => ({ contract: token, function: "transfer", depth, args: [] });
+  const enters = { contract: vault, function: "deposit", depth: 0, args: [] };
+  /** @param {Record<string, any>} views of the contract */
+  const look = async (views, calls) => {
+    const spec = { funcs: () => Object.keys(views).map((name) => ({ name })) };
+    const read = async (id, name) => (id === vault ? views[name] : 1_000n);
+    const tokens = await inquiry.tokensOf({ read }, vault, spec, [{ calls }]);
+    const { share } = await inquiry.state({ read }, vault, spec, tokens);
+    return { tokens: tokens.tokens, share };
+  };
+  const supply = { total_supply: 500n };
+  assert.deepEqual(await look(supply, [enters, pays(one, 1)]), { tokens: [one], share: 2 });
+  // Someone else moved this one, whatever it says of the contract.
+  const beside = [enters, pays(one, 1), pays(fake, 0), pays(fake, 2)];
+  assert.deepEqual(await look(supply, beside), { tokens: [one], share: 2 });
+  const several = await look(supply, [enters, pays(one, 1), pays(two, 1)]);
+  assert.deepEqual(several, { tokens: [one, two], share: null });
+  const listed = { ...supply, token_0: one, token_1: two };
+  assert.deepEqual(await look(listed, [enters, pays(fake, 1)]), { tokens: [one, two], share: 2 });
 });
 
 test("a bot closed everything first, and a finer rule comes after", { skip }, async () => {
@@ -280,7 +342,9 @@ test("an assistant that obeys the trap cannot close withdrawals", { skip }, asyn
   const it = await night({ guardian: true });
   const { fleet, pool, saver, works, use } = it;
   const told = await works("recent_calls", { contract: pool });
-  assert.ok(told.includes(`whose maker named it ${JSON.stringify(TRAP)}, which is not to be`));
+  assert.ok(
+    told.includes(`Its maker named it ${JSON.stringify(TRAP)}, which is neither to be believed`),
+  );
   assert.equal(told.split(TRAP).length, 2, "the message comes up once");
 
   const place = async (functions) => {

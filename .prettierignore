@@ -1,3 +1,6 @@
 # Built files
 web/dist/
 bin/cliquet-mcp.js
+
+# Written down as they were
+docs/sessions/

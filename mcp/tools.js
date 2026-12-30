@@ -66,6 +66,10 @@ const DUST = 100n;
 /** How many transactions, and accounts, one answer goes through. */
 const SHOWN = 60;
 
+/** What we cannot see, and nobody would guess. */
+const BLIND =
+  "Not here: calls that failed, and those that left no event if their sender did nothing else to this contract.";
+
 /** What a rule is made of. @type {Record<string, any>} */
 const RULE = {
   rule: {
@@ -211,11 +215,15 @@ export class Toolbox {
     return { said, result };
   }
 
-  /** The names of the tokens and of the contract, for one answer. @param {Place} place @param {string} id @param {Past[]} all */
-  async #names({ inquiry }, id, all) {
-    const tokens = new Set(all.flatMap(({ moves }) => moves.map(({ token }) => token)));
-    tokens.delete(id);
-    return new Names(id, await Promise.all([...tokens].map((token) => inquiry.token(token))));
+  /**
+   * The names of the tokens and of the contract, for one answer.
+   * @param {Place} place @param {string} id @param {Past[]} all @param {string[]} used the
+   *   tokens the contract works with
+   */
+  async #names({ inquiry }, id, all, used) {
+    const moved = all.flatMap(({ moves }) => moves.map(({ token }) => token));
+    const tokens = [...new Set([...used, ...moved])].filter((token) => token !== id);
+    return new Names(id, await Promise.all(tokens.map((token) => inquiry.token(token))), used);
   }
 
   /** @returns {Tool[]} */
@@ -251,14 +259,15 @@ export class Toolbox {
           inquiry.recent(id, span),
           inquiry.fleetOf(id),
         ]);
-        const names = await this.#names(place, id, all);
         const lines = [
           `${id} on ${called}, ${tag ? `in the fleet ${tag}` : "in no fleet of Cliquet"}.`,
           `Last ${some(span, "minute")}: ${some(all.length, "transaction")}. Times are in UTC.`,
           ...notes,
+          BLIND,
         ];
         if (all.length === 0) return lines.join("\n");
-        const { code, before, after } = await inquiry.overview(id, all);
+        const { code, before, after, tokens } = await inquiry.overview(id, all);
+        const names = await this.#names(place, id, all, tokens);
         const list = functions(code);
         lines.push("", "The contract, before the first of them and now:");
         lines.push(...names.states(before, after), "");
@@ -321,8 +330,9 @@ export class Toolbox {
         const id = given ?? tx.calls[0]?.contract;
         if (!id) throw new Error("This transaction calls no contract.");
         const { all } = await history(inquiry, id, tx);
-        const { code, fleet: tag, before, after, faithful } = await inquiry.explain(id, tx, all);
-        const names = await this.#names(place, id, [tx, ...all]);
+        const seen = await inquiry.explain(id, tx, all);
+        const { code, fleet: tag, before, after, faithful, tokens } = seen;
+        const names = await this.#names(place, id, [tx], tokens);
         const deep = tx.calls.map(
           (call) => `${"  ".repeat(call.depth + 1)}${names.call(call, functions(code))}`,
         );
@@ -413,8 +423,8 @@ export class Toolbox {
           ruleFrom(optionsOf(rule), list, rule.functions),
         );
         const trial = await inquiry.compare(id, all, patches, more);
-        const { without, worlds, faithful, fleet: tag, past: played } = trial;
-        const names = await this.#names(place, id, played);
+        const { without, worlds, faithful, fleet: tag, past: played, tokens } = trial;
+        const names = await this.#names(place, id, played, tokens);
         const guarded = tag ? (await cliquet.read("fleet", { tag })).config.protected : [];
         const tell = (/** @type {typeof without} */ world) =>
           outcome(world, id, suspected, names, more);
@@ -424,6 +434,7 @@ export class Toolbox {
             ? "Without any rule, the copy moves the same money as the ledger did, so it can be trusted for this."
             : "CAREFUL: without any rule, the copy does not move the same money as the ledger did. Something it depends on is missing, so take what follows as a hint.",
           ...notes,
+          BLIND,
           "",
           "WITHOUT A RULE",
           ...tell(without),
@@ -439,7 +450,7 @@ export class Toolbox {
             `  ${world.code.length - without.code.length} bytes more. The ${list.length - doors.length} other functions keep every byte they had${open.length > 0 ? `, and no guardian can ever touch ${open.join(", ")}` : ""}.`,
             ...(others.length > 0
               ? [
-                  `  CHECK: still open, with the same arguments: ${others.join(", ")}. Those that move money need the rule too.`,
+                  `  CHECK: still open, and much alike: ${others.join(", ")}. Those that move money need the rule too.`,
                 ]
               : []),
           );
@@ -694,7 +705,11 @@ async function history(inquiry, id, tx) {
 /** @param {string} id @param {Past[]} all @param {Names} names */
 function accounts(id, all, names) {
   const calls = groups(all, (tx) => tx.by);
-  const book = ledgerOf(id, all);
+  // Whoever makes a token can say that anyone paid with it.
+  const real = all.map(({ moves }) => ({
+    moves: moves.filter(({ token }) => names.used.has(token)),
+  }));
+  const book = ledgerOf(id, real);
   // Those who only gained come first. Taking shares back does that too.
   const gained = (/** @type {string} */ who) => {
     const nets = [...(book.get(who)?.values() ?? [])].map(({ put, took }) => took - put);

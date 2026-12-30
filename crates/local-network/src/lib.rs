@@ -9,8 +9,14 @@
 //! It answers the same JSON-RPC calls as a public node, so the page, the
 //! command line and the bot cannot tell the difference. `client/practice.js` is
 //! the other half: it moves the text in and out of this module.
+//!
+//! It can also hold a copy of a few contracts of another network, and play
+//! calls on it without their signatures, to see what would have happened. See
+//! `copy.rs`.
 
 mod apply;
+mod copy;
+mod events;
 mod ledger;
 mod rpc;
 

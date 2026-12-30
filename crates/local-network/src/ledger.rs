@@ -25,7 +25,11 @@ const BASE_RESERVE: u32 = 5_000_000;
 
 /// Every ledger entry, and until when it lives if it is one that expires.
 #[derive(Default)]
-pub struct Entries(RefCell<HashMap<Vec<u8>, EntryWithLiveUntil>>);
+pub struct Entries {
+    all: RefCell<HashMap<Vec<u8>, EntryWithLiveUntil>>,
+    /// What simulations looked for and did not find.
+    missing: RefCell<Vec<LedgerKey>>,
+}
 
 pub fn xdr(value: &impl WriteXdr) -> Vec<u8> {
     value.to_xdr(Limits::none()).expect("values built here can be written")
@@ -33,27 +37,36 @@ pub fn xdr(value: &impl WriteXdr) -> Vec<u8> {
 
 impl Entries {
     pub fn get(&self, key: &LedgerKey) -> Option<EntryWithLiveUntil> {
-        self.0.borrow().get(&xdr(key)).cloned()
+        self.all.borrow().get(&xdr(key)).cloned()
     }
 
     pub fn set(&self, key: &LedgerKey, entry: LedgerEntry, live_until: Option<u32>) {
-        self.0.borrow_mut().insert(xdr(key), (Rc::new(entry), live_until));
+        self.all.borrow_mut().insert(xdr(key), (Rc::new(entry), live_until));
     }
 
     pub fn remove(&self, key: &LedgerKey) {
-        self.0.borrow_mut().remove(&xdr(key));
+        self.all.borrow_mut().remove(&xdr(key));
     }
 
     pub fn live_until(&self, key: &LedgerKey, ledger: u32) {
-        if let Some((_, Some(live_until))) = self.0.borrow_mut().get_mut(&xdr(key)) {
+        if let Some((_, Some(live_until))) = self.all.borrow_mut().get_mut(&xdr(key)) {
             *live_until = ledger.max(*live_until);
         }
+    }
+
+    /// The entries simulations did not find since the last time this was asked.
+    pub fn take_missing(&self) -> Vec<LedgerKey> {
+        self.missing.take()
     }
 }
 
 impl SnapshotSource for Entries {
     fn get(&self, key: &Rc<LedgerKey>) -> Result<Option<EntryWithLiveUntil>, HostError> {
-        Ok(Entries::get(self, key))
+        let found = Entries::get(self, key);
+        if found.is_none() {
+            self.missing.borrow_mut().push((**key).clone());
+        }
+        Ok(found)
     }
 }
 
@@ -118,15 +131,15 @@ impl Ledger {
         self.modules.clone()
     }
 
-    /// Writes an entry that a contract call changed.
-    pub fn write(&self, key: &LedgerKey, mut entry: LedgerEntry, live_until: Option<u32>) {
+    /// Writes an entry. Fails if it is code the engine does not take.
+    pub fn write(&self, mut entry: LedgerEntry, live_until: Option<u32>) -> Result<(), HostError> {
         if let LedgerEntryData::ContractCode(contract) = &entry.data {
-            self.modules
-                .parse_and_cache_module_simple(&self.compiler, PROTOCOL, contract.code.as_slice())
-                .expect("the engine checked this code before storing it");
+            let code = contract.code.as_slice();
+            self.modules.parse_and_cache_module_simple(&self.compiler, PROTOCOL, code)?;
         }
         entry.last_modified_ledger_seq = self.sequence;
-        self.entries.set(key, entry, live_until);
+        self.entries.set(&entry.to_key(), entry, live_until);
+        Ok(())
     }
 
     pub fn network_id() -> [u8; 32] {
@@ -183,6 +196,6 @@ pub fn account_key(id: &AccountId) -> LedgerKey {
     LedgerKey::Account(LedgerKeyAccount { account_id: id.clone() })
 }
 
-fn entry(data: LedgerEntryData) -> LedgerEntry {
+pub fn entry(data: LedgerEntryData) -> LedgerEntry {
     LedgerEntry { last_modified_ledger_seq: 1, data, ext: LedgerEntryExt::V0 }
 }

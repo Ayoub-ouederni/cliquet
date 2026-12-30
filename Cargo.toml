@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "contracts/adapter",
+    "contracts/bait-token",
     "contracts/cliquet",
     "contracts/demo-vault",
     "contracts/playground",

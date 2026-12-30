@@ -6,32 +6,32 @@ use std::rc::Rc;
 use serde_json::{json, Value};
 use soroban_env_host::e2e_invoke::RecordingInvocationAuthMode;
 use soroban_env_host::xdr::{
-    AccountId, Hash, InvokeHostFunctionOp, LedgerKey, Limits, MuxedAccount, OperationBody,
-    PublicKey, ReadXdr, SorobanTransactionData, TransactionEnvelope, TransactionExt,
+    AccountId, Hash, HostFunction, InvokeHostFunctionOp, LedgerKey, Limits, MuxedAccount,
+    OperationBody, PublicKey, ReadXdr, SorobanTransactionData, TransactionEnvelope, TransactionExt,
     TransactionResult, TransactionResultExt, WriteXdr,
 };
 use soroban_simulation::simulation::{
-    simulate_extend_ttl_op, simulate_invoke_host_function_op, SimulationAdjustmentConfig,
+    simulate_extend_ttl_op, simulate_invoke_host_function_op, InvokeHostFunctionSimulationResult,
+    SimulationAdjustmentConfig,
 };
 
-use crate::apply;
 use crate::ledger::Ledger;
-use crate::PASSPHRASE;
+use crate::{apply, copy, events, PASSPHRASE};
 
 /// What the faucet gives: 10 000 XLM, like the public one.
 const GIFT: i64 = 100_000_000_000;
 
-struct Failure(i64, String);
+pub struct Failure(pub i64, pub String);
 
-fn invalid(what: impl ToString) -> Failure {
+pub fn invalid(what: impl ToString) -> Failure {
     Failure(-32602, what.to_string())
 }
 
-fn base64(value: &impl WriteXdr) -> String {
+pub fn base64(value: &impl WriteXdr) -> String {
     value.to_xdr_base64(Limits::none()).expect("values built here can be written")
 }
 
-fn parse<T: ReadXdr>(value: &Value) -> Result<T, Failure> {
+pub fn parse<T: ReadXdr>(value: &Value) -> Result<T, Failure> {
     let text = value.as_str().ok_or_else(|| invalid("expected base64 text"))?;
     T::from_xdr_base64(text, Limits::none()).map_err(invalid)
 }
@@ -58,6 +58,9 @@ pub fn answer(ledger: &mut Ledger, request: &[u8]) -> Value {
         "simulateTransaction" => simulate(ledger, params),
         "sendTransaction" => send(ledger, params),
         "getTransaction" => transaction(ledger, params),
+        "getEvents" => events::find(ledger, params),
+        "setLedgerEntries" => copy::set(ledger, params),
+        "playTransaction" => copy::play(ledger, params),
         "friendbot" => fund(ledger, params),
         other => Err(Failure(-32601, format!("this network has no {other}"))),
     };
@@ -96,39 +99,55 @@ fn entries(ledger: &Ledger, params: &Value) -> Result<Value, Failure> {
     Ok(json!({ "entries": found, "latestLedger": ledger.sequence }))
 }
 
-fn simulate(ledger: &Ledger, params: &Value) -> Result<Value, Failure> {
+/// The only operation of a transaction, who sends it, and what comes with it.
+pub fn operation(params: &Value) -> Result<(OperationBody, AccountId, TransactionExt), Failure> {
     let envelope: TransactionEnvelope = parse(&params["transaction"])?;
     let TransactionEnvelope::Tx(envelope) = envelope else { return Err(invalid("old format")) };
     let [operation] = envelope.tx.operations.as_slice() else {
         return Err(invalid("contract transactions have one operation"));
     };
-    let MuxedAccount::Ed25519(source) = envelope.tx.source_account.clone() else {
+    let MuxedAccount::Ed25519(source) = envelope.tx.source_account else {
         return Err(invalid("muxed accounts are not handled"));
     };
     let source = AccountId(PublicKey::PublicKeyTypeEd25519(source));
+    Ok((operation.body.clone(), source, envelope.tx.ext))
+}
+
+/// Runs a contract call on the current ledger, without changing it.
+pub fn run(
+    ledger: &Ledger,
+    host_function: HostFunction,
+    source: &AccountId,
+    auth_mode: RecordingInvocationAuthMode,
+) -> Result<InvokeHostFunctionSimulationResult, Failure> {
+    let entries: Rc<_> = ledger.entries.clone();
+    simulate_invoke_host_function_op(
+        entries,
+        &ledger.config,
+        &SimulationAdjustmentConfig::default_adjustment(),
+        &ledger.info(),
+        host_function,
+        auth_mode,
+        source,
+        [0; 32],
+        true,
+    )
+    .map_err(|e| Failure(-32603, format!("{e:#}")))
+}
+
+fn simulate(ledger: &Ledger, params: &Value) -> Result<Value, Failure> {
+    let (body, source, ext) = operation(params)?;
     let adjust = SimulationAdjustmentConfig::default_adjustment();
     let base = json!({ "latestLedger": ledger.sequence });
 
-    match (&operation.body, &envelope.tx.ext) {
+    match (&body, &ext) {
         (OperationBody::InvokeHostFunction(op), _) => {
             let InvokeHostFunctionOp { host_function, auth } = op.clone();
             let auth_mode = match auth.is_empty() {
                 true => RecordingInvocationAuthMode::recording(true, false),
                 false => RecordingInvocationAuthMode::Enforcing(auth.into()),
             };
-            let entries: Rc<_> = ledger.entries.clone();
-            let run = simulate_invoke_host_function_op(
-                entries,
-                &ledger.config,
-                &adjust,
-                &ledger.info(),
-                host_function,
-                auth_mode,
-                &source,
-                [0; 32],
-                true,
-            )
-            .map_err(|e| Failure(-32603, format!("{e:#}")))?;
+            let run = run(ledger, host_function, &source, auth_mode)?;
             let events: Vec<String> = run.diagnostic_events.iter().map(base64).collect();
             Ok(match (&run.invoke_result, &run.transaction_data) {
                 (Ok(value), Some(data)) => merge(
@@ -168,7 +187,7 @@ fn simulate(ledger: &Ledger, params: &Value) -> Result<Value, Failure> {
     }
 }
 
-fn merge(mut into: Value, from: Value) -> Value {
+pub fn merge(mut into: Value, from: Value) -> Value {
     if let (Value::Object(into), Value::Object(from)) = (&mut into, from) {
         into.extend(from);
     }
@@ -222,7 +241,10 @@ fn transaction(ledger: &Ledger, params: &Value) -> Result<Value, Failure> {
             "resultXdr": base64(&outcome.result),
             "resultMetaXdr": base64(&outcome.meta),
             "diagnosticEventsXdr": outcome.diagnostics.iter().map(base64).collect::<Vec<_>>(),
-            "events": { "transactionEventsXdr": [], "contractEventsXdr": [] },
+            "events": {
+                "transactionEventsXdr": [],
+                "contractEventsXdr": [outcome.events.iter().map(base64).collect::<Vec<_>>()],
+            },
         }),
     ))
 }

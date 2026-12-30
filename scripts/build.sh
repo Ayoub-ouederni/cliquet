@@ -17,6 +17,9 @@ mv artifacts/demo_vault.wasm artifacts/demo_vault_fixed.wasm
 build --package demo-vault
 build --package cliquet-playground
 
+# A trap for the connector to fall into, in the tests.
+build --package bait-token
+
 # Not a contract: the patch engine for browsers and Node.
 RUSTFLAGS="$anywhere" \
   cargo build --locked --release --target wasm32v1-none --package cliquet-patch-web

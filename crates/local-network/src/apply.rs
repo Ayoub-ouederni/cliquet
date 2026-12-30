@@ -6,8 +6,9 @@ use soroban_env_host::e2e_invoke::{
     entry_size_for_rent, invoke_host_function, InvokeHostFunctionResult, TtlLedgerEntryMeta,
 };
 use soroban_env_host::xdr::{
-    AccountId, DiagnosticEvent, Hash, InvokeHostFunctionOp, InvokeHostFunctionResult as OpResult,
-    LedgerEntry, LedgerKey, Limits, MuxedAccount, Operation, OperationBody, OperationResult,
+    AccountId, ContractEvent, DiagnosticEvent, Hash, InvokeHostFunctionOp,
+    InvokeHostFunctionResult as OpResult, LedgerEntry, LedgerEntryChange, LedgerEntryChanges,
+    LedgerKey, Limits, MuxedAccount, Operation, OperationBody, OperationMetaV2, OperationResult,
     OperationResultTr, PublicKey, ReadXdr, ScVal, SequenceNumber, SorobanTransactionData,
     SorobanTransactionMetaExt, SorobanTransactionMetaV2, Transaction, TransactionEnvelope,
     TransactionExt, TransactionMeta, TransactionMetaV4, TransactionResult, TransactionResultExt,
@@ -30,6 +31,7 @@ pub struct Outcome {
     pub envelope: TransactionEnvelope,
     pub result: TransactionResult,
     pub meta: TransactionMeta,
+    pub events: Vec<ContractEvent>,
     pub diagnostics: Vec<DiagnosticEvent>,
     pub success: bool,
     pub ledger: u32,
@@ -41,12 +43,16 @@ struct Done {
     result: OperationResultTr,
     success: bool,
     return_value: Option<ScVal>,
+    /// The entries a contract call wrote, before and after.
+    changes: Vec<LedgerEntryChange>,
+    events: Vec<ContractEvent>,
     diagnostics: Vec<DiagnosticEvent>,
 }
 
 impl Done {
     fn plain(result: OperationResultTr, success: bool) -> Done {
-        Done { result, success, return_value: None, diagnostics: vec![] }
+        let (changes, events, diagnostics) = Default::default();
+        Done { result, success, return_value: None, changes, events, diagnostics }
     }
 }
 
@@ -123,7 +129,9 @@ pub fn submit(ledger: &mut Ledger, envelope: TransactionEnvelope) -> Result<Hash
     let mut results = vec![];
     let mut success = true;
     let mut return_value = None;
+    let mut events = vec![];
     let mut diagnostics = vec![];
+    let mut operations = vec![];
     for operation in tx.operations.iter() {
         let done = match apply(ledger, &tx, operation, &hash) {
             Some(done) => done,
@@ -133,6 +141,12 @@ pub fn submit(ledger: &mut Ledger, envelope: TransactionEnvelope) -> Result<Hash
         return_value = done.return_value;
         diagnostics = done.diagnostics;
         results.push(OperationResult::OpInner(done.result));
+        events.extend(done.events.iter().cloned());
+        operations.push(OperationMetaV2 {
+            ext: ExtensionPoint::V0,
+            changes: LedgerEntryChanges(done.changes.try_into().expect("a list")),
+            events: done.events.try_into().expect("a list"),
+        });
     }
 
     let results = results.try_into().expect("as many as there are operations");
@@ -147,7 +161,7 @@ pub fn submit(ledger: &mut Ledger, envelope: TransactionEnvelope) -> Result<Hash
     let meta = TransactionMeta::V4(TransactionMetaV4 {
         ext: ExtensionPoint::V0,
         tx_changes_before: Default::default(),
-        operations: Default::default(),
+        operations: operations.try_into().expect("as many as there are operations"),
         tx_changes_after: Default::default(),
         soroban_meta: Some(SorobanTransactionMetaV2 {
             ext: SorobanTransactionMetaExt::V0,
@@ -157,7 +171,8 @@ pub fn submit(ledger: &mut Ledger, envelope: TransactionEnvelope) -> Result<Hash
         diagnostic_events: Default::default(),
     });
     let (time, sequence) = (ledger.now, ledger.sequence);
-    let outcome = Outcome { envelope, result, meta, diagnostics, success, ledger: sequence, time };
+    let outcome =
+        Outcome { envelope, result, meta, events, diagnostics, success, ledger: sequence, time };
     ledger.transactions.insert(hash.clone(), outcome);
     Ok(hash)
 }
@@ -186,10 +201,14 @@ fn apply(ledger: &Ledger, tx: &Transaction, operation: &Operation, hash: &Hash) 
                 let new = done.ledger_changes.iter().filter_map(|c| c.encoded_new_value.as_ref());
                 new.map(Vec::len).sum::<usize>() <= data.resources.write_bytes as usize
             };
+            let mut changes = vec![];
+            let mut events = vec![];
             let value = invoked.ok().filter(within).and_then(|done| {
                 let value = done.encoded_invoke_result.as_ref().ok()?;
                 let value = ScVal::from_xdr(value, Limits::none()).ok()?;
-                commit(ledger, &done);
+                changes = commit(ledger, &done);
+                let read = |event| ContractEvent::from_xdr(event, Limits::none());
+                events = done.encoded_contract_events.iter().flat_map(read).collect();
                 Some(value)
             });
             let result = match &value {
@@ -200,6 +219,8 @@ fn apply(ledger: &Ledger, tx: &Transaction, operation: &Operation, hash: &Hash) 
                 result: OperationResultTr::InvokeHostFunction(result),
                 success: value.is_some(),
                 return_value: value,
+                changes,
+                events,
                 diagnostics,
             })
         }
@@ -281,22 +302,39 @@ fn invoke(
     )
 }
 
-/// Writes what a successful call changed.
-fn commit(ledger: &Ledger, done: &InvokeHostFunctionResult) {
+/// Writes what a successful call changed, and says what was there before.
+fn commit(ledger: &Ledger, done: &InvokeHostFunctionResult) -> Vec<LedgerEntryChange> {
+    let mut changes = vec![];
     for change in &done.ledger_changes {
         let key = LedgerKey::from_xdr(&change.encoded_key, Limits::none()).expect("a key");
         let live_until = change.ttl_change.as_ref().map(|ttl| ttl.new_live_until_ledger);
-        match (&change.encoded_new_value, change.read_only) {
-            (Some(value), _) => {
-                let entry = LedgerEntry::from_xdr(value, Limits::none()).expect("an entry");
-                ledger.write(&key, entry, live_until);
+        if change.read_only {
+            if let Some(live_until) = live_until {
+                ledger.entries.live_until(&key, live_until);
             }
-            (None, false) => ledger.entries.remove(&key),
-            (None, true) => {
-                if let Some(live_until) = live_until {
-                    ledger.entries.live_until(&key, live_until);
+            continue;
+        }
+        let before = ledger.entries.get(&key).map(|(entry, _)| (*entry).clone());
+        let existed = before.is_some();
+        changes.extend(before.map(LedgerEntryChange::State));
+        match &change.encoded_new_value {
+            Some(value) => {
+                let entry = LedgerEntry::from_xdr(value, Limits::none()).expect("an entry");
+                ledger
+                    .write(entry.clone(), live_until)
+                    .expect("the engine checked this code before storing it");
+                changes.push(match existed {
+                    true => LedgerEntryChange::Updated(entry),
+                    false => LedgerEntryChange::Created(entry),
+                });
+            }
+            None => {
+                ledger.entries.remove(&key);
+                if existed {
+                    changes.push(LedgerEntryChange::Removed(key));
                 }
             }
         }
     }
+    changes
 }

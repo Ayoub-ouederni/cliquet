@@ -6,7 +6,9 @@ Cliquet is a hackathon project that nobody has audited. This page says what it p
 
 > Whatever a guardian does, a call that goes through on a patched contract would have gone through on the original, with the same arguments and the same result.
 
-A guardian can make a contract refuse more. They cannot make it pay more, pay someone else, or run code of their own.
+A guardian can make a contract refuse more. For a given call, at a given moment, they cannot make it pay more, pay someone else, or run code of their own.
+
+That is about each call. A refusal can still change what the next ones find: with the door that updates a price closed, the old price stays, and with `liquidate` closed, bad debts do. A contract that carries on when a call to another one fails is in the same case. Protect the functions others count on.
 
 ## Why it should hold
 
@@ -46,14 +48,22 @@ A guard depends on its rule, on how many arguments the function takes, 10 at mos
 
 - it called the original once, last, with the arguments it was given, and returned its answer as it came, or it returned the error of its rule, for the reason of its rule;
 - it wrote nothing but its own counters, and nothing at all when it refuses;
-- a cap counts the exact amount, and never lets the count go over the total;
+- a cap counts the exact amount, and lets nothing through that would take the count over the total;
 - a cap per period forgets a count no faster than the total over the period, and all of it only after a whole period, which leaves at most twice the total over any stretch that long.
 
 `Without` reads a list in a loop. The proof goes through one turn of the loop from any position, so the length of the list does not matter.
 
-To know that the proof would notice a mistake, it is run on 1,074 guards with one instruction changed. It refuses 1,030. The other 44 do exactly the same thing as the original, and [`breakage.py`](../proof/breakage.py) says why, case by case.
+To know that the proof would notice a mistake, it is run on 1,074 guards with one instruction [changed](../proof/breakage.py). It refuses 1,028. For the other 46, Z3 proves that they do the same as the original guard on every input.
 
-It takes for granted what the Soroban host does: everything is undone when a call fails, small numbers are packed the documented way, the clock does not go back. And it says nothing about your contract, nor about the program that copies the rest of the code, which the tests below cover.
+What it takes for granted:
+
+- **The host does what it says.** Everything is undone when a call fails, small numbers are packed the documented way, the clock does not go back.
+- **The host answers.** When it cannot, the call fails with the host's error instead of ours, and nothing of it is kept. That happens to `Without` when an item of the list lacks the field.
+- **The contract leaves the counters alone.** They are missing, or as some guard wrote them. A contract that was in another fleet can bring an old count along, and this guard then refuses sooner.
+- **The name of the field is in memory**, where the data of the module puts it. The guard runs first, and each call starts with a fresh memory.
+- **The instructions do not depend on the numbers of the rule.** Each shape is written with four sets of numbers, and the proof stops if anything but the numbers differs. Then it leaves them unknown. That [`guard.rs`](../crates/patch/src/guard.rs) takes no decision from them for any other set is something we read, not something Z3 shows.
+
+It says nothing about your contract, nor about the program that copies the rest of the code, which the tests below cover. And a guard is not free: it uses a little of the transaction's budget and of the contract's storage, so a call that was close to a limit can fail once patched.
 
 If the original then fails, the ledger undoes the counter with the rest.
 

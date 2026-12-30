@@ -1,6 +1,7 @@
 // Asks the test network about every transaction in deployments/evidence.json:
 // does it exist, did it end as we say, and was it refused for the reason we
 // give? Then about every attack the bot answered: how many ledgers did it take?
+// And about every price in the README: is it what the transaction paid?
 // Nodes only remember transactions for 7 days. After that, Horizon still has
 // the outcome, but not the reason.
 import { readFileSync } from "node:fs";
@@ -49,6 +50,20 @@ async function checkReaction({ theft, patch, ledgers }) {
   return took === ledgers ? null : `it took ${took} ledgers, not ${ledgers}`;
 }
 
+/** @param {[string, string, string]} price as "[4.6 XLM](.../tx/...)" */
+async function checkPrice([, said, tx]) {
+  const answer = await fetch(`${HORIZON}/transactions/${tx}`);
+  if (!answer.ok) return "not found";
+  const paid = Number((await answer.json()).fee_charged) / 1e7;
+  const digits = said.split(".")[1]?.length ?? 0;
+  return paid.toFixed(digits) === said ? null : `it paid ${paid} XLM`;
+}
+
+const docs = ["README.md", "docs/ADOPT.md"].map((file) =>
+  readFileSync(new URL(`../${file}`, import.meta.url), "utf8"),
+);
+const prices = [...docs.join("\n").matchAll(/\[([\d.]+) XLM\]\(\S*\/tx\/([0-9a-f]{64})\)/g)];
+
 const sent = stories.flatMap((story) => story.steps).filter((step) => step.tx);
 let trouble = 0;
 /** @param {any[]} items @param {(item: any) => Promise<string | null>} check @param {string} what */
@@ -61,4 +76,5 @@ async function all(items, check, what) {
 }
 await all(sent, checkStep, "transactions are as described");
 await all(reactions, checkReaction, "attacks were answered as fast as described");
+await all(prices, checkPrice, "prices are what the transaction paid");
 process.exit(trouble ? 1 : 0);

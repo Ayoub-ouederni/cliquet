@@ -9,9 +9,16 @@ Taken for granted, because the Soroban host does it:
 * it keeps what the guard wrote only if the whole call succeeds;
 * a small number is packed in the argument itself, and a list, an address or a
   large number is a handle;
-* the clock never goes back.
+* the clock never goes back;
+* what the guard asks for is there: a call the host cannot answer, such as for
+  a field that an item does not have, fails, and nothing of it is kept.
 
-And because the contract does it: it leaves the guard's own entries alone.
+And because the contract does it:
+
+* it leaves the guard's own entries alone, so that they are missing, or as some
+  guard wrote them. A contract that comes from another fleet can bring a count
+  above the cap, which only makes this guard refuse more;
+* its memory holds the name of the field when a call starts, as its data says.
 """
 
 import z3
@@ -101,7 +108,7 @@ class Cap(World):
         self.given = [
             0 <= self.cap,
             self.cap < CAP_LIMIT,
-            z3.Implies(self.exists, self.is_a_count(self.count)),
+            z3.Implies(self.exists, self.is_a_count(self.count, word(CAP_LIMIT))),
         ]
         # The guard can read an amount that is packed, and not negative. As a
         # `u128`, half of those that can be packed look negative to it.
@@ -114,9 +121,9 @@ class Cap(World):
         total, counter = int(rule["total"]), int(rule["counter"])
         return {"cap": total, "counter": symbol(f"_clq{counter:05}")}
 
-    def is_a_count(self, value):
-        """An `i128` between 0 and the cap."""
-        return z3.And(value & 0xFF == 11, 0 <= number(value), number(value) <= self.cap)
+    def is_a_count(self, value, most):
+        """An `i128` between 0 and this."""
+        return z3.And(value & 0xFF == 11, 0 <= number(value), number(value) <= most)
 
     def already(self, prove, given, state):
         """What went out before this call."""
@@ -132,7 +139,7 @@ class Cap(World):
             given,
             z3.And(exists, count == total << 8 | 11),
         )
-        prove("the count stays between 0 and the cap", given, self.is_a_count(count))
+        prove("it leaves a count between 0 and the cap", given, self.is_a_count(count, self.cap))
 
     def refused(self, prove, given, state, error):
         if error == UNREADABLE:
@@ -360,8 +367,10 @@ def whole_numbers(prove):
     )
 
     # Then, over any stretch of one period, at most twice the cap goes through.
-    # `sum` went through since the start, when the count was `first`. Each call
-    # keeps the inequality below, so it holds after any number of them.
+    # The stretch can start with a call that goes through, and what was left of
+    # the count then was at most the cap. `sum` went through since that moment,
+    # when the count was `first`. Each call keeps the inequality below, so it
+    # holds after any number of them.
     total, first, count, after, amount, time = z3.Ints("sum first count after amount time")
 
     def bound(total, count, time):

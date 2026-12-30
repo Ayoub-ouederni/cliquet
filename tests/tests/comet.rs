@@ -282,7 +282,7 @@ fn only_a_theft_lowers_what_a_share_is_worth() {
     pool.rob();
     let fall = 100.0 * (1.0 - pool.share() / before);
     println!("one round of the theft lowers it by {fall:.2} %");
-    assert!(fall > 1.2);
+    assert!((fall - 1.22).abs() < 0.01);
 }
 
 /// Comet does not read the time, but it reads the number of the ledger.

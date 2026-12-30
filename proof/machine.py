@@ -16,8 +16,17 @@ NEXT, RETURN = "next", "return"
 INSTANCE_STORAGE = 2
 
 
+# How hard Z3 may try on one question. It is counted in steps and not in
+# seconds, so that the answer is the same on every computer.
+EFFORT = 200_000_000
+
+
 class NotProved(Exception):
     """The guard does something else than what its rule says."""
+
+
+class NoAnswer(Exception):
+    """Z3 gave up, which says nothing about the guard."""
 
 
 def word(value):
@@ -30,24 +39,27 @@ def u32_value(number):
 
 
 class Prover:
-    def __init__(self, seconds=60):
-        self.facts, self.seconds = Counter(), seconds
+    def __init__(self):
+        self.facts = Counter()
 
     def prove(self, fact, given, goal):
-        solver = z3.Solver()
-        solver.set("timeout", self.seconds * 1000)
-        solver.add(*given, z3.Not(goal))
-        found = solver.check()
-        if found != z3.unsat:
-            example = solver.model() if found == z3.sat else "no answer in time"
+        example = self.example(fact, [*given, z3.Not(goal)])
+        if example is not None:
             raise NotProved(f"{fact}: {example}")
         self.facts[fact] += 1
 
     def possible(self, given):
+        return self.example("whether this can happen", given) is not None
+
+    def example(self, question, claims):
+        """Unknowns that make all of this true, or None if there are none."""
         solver = z3.Solver()
-        solver.set("timeout", self.seconds * 1000)
-        solver.add(*given)
-        return solver.check() == z3.sat
+        solver.set("rlimit", EFFORT)
+        solver.add(*claims)
+        found = solver.check()
+        if found == z3.unknown:
+            raise NoAnswer(question)
+        return solver.model() if found == z3.sat else None
 
 
 @dataclass
@@ -96,13 +108,13 @@ PRODUCTS = ("i64.mul", "i64.div_u")
 
 
 class Machine:
-    def __init__(self, prover, imports, world):
+    def __init__(self, prover, imports, world, mark=""):
         self.prover, self.imports, self.world = prover, imports, world
-        self.fresh = 0
+        self.fresh, self.mark = 0, mark
 
     def unknown(self, name):
         self.fresh += 1
-        return z3.BitVec(f"{name}{self.fresh}", WORD)
+        return z3.BitVec(f"{name}{self.fresh}{self.mark}", WORD)
 
     def run(self, code, start):
         """Yields every way out of a block: how, and in what state."""

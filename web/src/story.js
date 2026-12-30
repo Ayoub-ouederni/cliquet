@@ -55,6 +55,8 @@ export class Story {
   robbed;
   /** The code of the vaults before the first patch. @type {Uint8Array} */
   before;
+  /** What the first patch did, in the visitor's bank. @type {{ doors: string[], closed: boolean }} */
+  patched;
   /** The chapter being played. @type {number} */
   chapter;
 
@@ -119,14 +121,15 @@ export class Story {
   /**
    * A button that does something on the network, with room for what came out.
    * @param {string} label @param {() => Promise<import("./dom.js").Child | import("./dom.js").Child[]>} action
-   * @param {{ main?: boolean, again?: () => string | null }} [options] `again` gives the next
-   *   label when the move can be played again
+   * @param {{ main?: boolean, again?: () => string | null, served?: () => boolean }} [options]
+   *   `again` gives the next label when the move can be played again, and `served` says
+   *   when it must not be
    */
-  move(label, action, { main = false, again } = {}) {
+  move(label, action, { main = false, again, served } = {}) {
     const out = h("p", { className: "out", ariaLive: "polite" });
     const button = h("button", { className: main ? "main" : "", onclick: () => play() }, label);
     const play = async () => {
-      if (this.busy) return;
+      if (this.busy || button.ariaDisabled === "true") return;
       this.#setBusy(true);
       button.classList.add("working");
       fill(out);
@@ -136,6 +139,7 @@ export class Story {
         const following = again?.() ?? null;
         button.dataset.done = following ? "" : "yes";
         if (following) button.textContent = following;
+        if (served?.()) retire(button);
       } catch (e) {
         console.error(e);
         out.append(
@@ -371,7 +375,7 @@ export class Story {
               { href: SOURCE, target: "_blank", rel: "noopener" },
               "an attacker took 717,519 USDC",
             ),
-            " from a pool behind Blend, on Stellar. It took 36 transactions and 53 minutes, and nobody had a button to stop it. ",
+            " from a pool behind Blend, on Stellar. It took 36 transactions and 53 minutes. The only account that could stop it was locked. ",
             h("a", { href: "#august" }, "The file is below"),
             ".",
           ),
@@ -468,7 +472,8 @@ export class Story {
         if ("refused" in outcome) return `Refused: ${outcome.refused.name}.`;
         this.guards += 1;
         const names = picked.map((d) => d.function);
-        scene.shutters(names, chosenRule.tag === "Close" ? 1 : 0.45);
+        this.patched = { doors: names, closed: chosenRule.tag === "Close" };
+        scene.shutters(names, this.patched.closed ? 1 : 0.45);
         await this.refresh();
         this.before ??= before;
         const match = sameBytes(outcome.value, sha256(predicted));
@@ -530,17 +535,21 @@ export class Story {
     scene.guardian("awake");
     scene.look("loans");
     scene.say("thief", "Miss me?");
+    const { doors, closed } = this.patched;
+    const lesson = closed
+      ? "Closed means closed, whatever the amount."
+      : "The cap is a running total. Asking for less, more often, does not get around it.";
+    const elsewhere =
+      doors.length > 1
+        ? "Neither does the other door."
+        : "But the other door is still open, and a guardian has to name every way out.";
     const done = { refused: false, paid: false };
     const more = h("div");
     const check = () => {
       if (done.refused && done.paid && !more.firstChild) {
         fill(
           more,
-          h(
-            "p",
-            {},
-            "The cap is a running total. Asking for less, more often, or through the other door does not get around it.",
-          ),
+          h("p", {}, closed && doors.length > 1 ? lesson : `${lesson} ${elsewhere}`),
           this.onward("Now, steal the guardian’s key"),
         );
       }
@@ -552,26 +561,26 @@ export class Story {
       check();
       return [h("b", {}, outcome.refused.name), ` ${outcome.refused.meaning}`];
     };
-    let last = /** @type {Outcome} */ ({ value: null });
-    return [
-      h("p", {}, "Vault 2 is still full. Help yourself, as often as you like."),
-      this.move(
-        `Borrow ${LOOT} XLM from vault 2`,
+    /** @param {"borrow" | "borrow_to"} door @param {string} label @param {string} more */
+    const help = (door, label, more) => {
+      let last = /** @type {Outcome} */ ({ value: null });
+      const ok = doors.includes(door)
+        ? "That fits under the cap. The vault counted it."
+        : "This door let you through. A guard watches a door, not the room behind it, so a guardian has to name every way out.";
+      return this.move(
+        label,
         async () => {
           scene.say(null);
-          last = await this.borrow("borrow", 1, LOOT);
-          return words(last, "That fits under the cap. The vault counted it.");
+          last = await this.borrow(door, 1, LOOT);
+          return words(last, ok);
         },
-        { again: () => ("refused" in last ? null : `Borrow ${LOOT} more`) },
-      ),
-      this.move(`Send ${LOOT} XLM to a friend instead`, async () => {
-        scene.say(null);
-        const outcome = await this.borrow("borrow_to", 1, LOOT);
-        return words(
-          outcome,
-          "This door let you through. A guard watches a door, not the room behind it, so a guardian has to name every way out.",
-        );
-      }),
+        { again: () => ("refused" in last ? null : more) },
+      );
+    };
+    return [
+      h("p", {}, "Vault 2 is still full. Help yourself, as often as you like."),
+      help("borrow", `Borrow ${LOOT} XLM from vault 2`, `Borrow ${LOOT} more`),
+      help("borrow_to", `Send ${LOOT} XLM to a friend instead`, `Send ${LOOT} more`),
       this.move("As a customer, withdraw 2,500 XLM", async () => {
         const { owner } = this.bank.people;
         scene.look("counter");
@@ -629,7 +638,10 @@ export class Story {
         ),
         this.onward("Check what changed"),
       );
-    const raise = this.move("Raise the cap to 9,000 XLM", async () => {
+    const { doors, closed } = this.patched;
+    const door = /** @type {"borrow" | "borrow_to"} */ (doors[0]);
+    const higher = closed ? "Reopen, with a cap of 9,000 XLM" : "Raise the cap to 9,000 XLM";
+    const raise = this.move(higher, async () => {
       scene.say(null);
       const turning = scene.crank(1);
       const outcome = await this.patch(
@@ -642,7 +654,7 @@ export class Story {
       if ("refused" in outcome) return outcome.refused.name;
       this.guards += 1;
       await this.refresh();
-      const again = await this.borrow("borrow", 1, LOOT);
+      const again = await this.borrow(door, 1, LOOT);
       tried.add("raise");
       if (tried.size === 5) finish();
       if (!("refused" in again)) return "Accepted, and the thief got through.";
@@ -770,6 +782,7 @@ export class Story {
     scene.signers(true, false);
     scene.say("signers", "Is it morning already?");
     let id = -1;
+    const over = { approval: false, repair: false };
     const steps = h("div");
     /** @param {string} who @param {string} what @param {string} fn @param {object} args @param {Keypair} key */
     const act = (who, what, fn, args, key) =>
@@ -787,66 +800,87 @@ export class Story {
         ? [h("b", {}, outcome.refused.name), ` ${outcome.refused.meaning}`]
         : "It went through.";
 
-    const propose = this.move("Signer 1: propose the repaired code", async () => {
-      scene.say(null);
-      const action = { tag: "Replace", values: [sha256(wasm.demo_vault_fixed)] };
-      const outcome = await act(
-        "Signer 1",
-        "Propose the repaired code",
-        "propose",
-        { tag, signer: owner.publicKey(), action },
-        owner,
-      );
-      if ("refused" in outcome) return refusal(outcome);
-      id = outcome.value;
-      steps.append(alone);
-      return "Proposed. It checks deposits before lending.";
-    });
-    const alone = this.move("Signer 1: install it alone", async () => {
-      const outcome = await install();
-      steps.append(approve);
-      return refusal(outcome);
-    });
-    const approve = this.move("Signer 2: approve", async () => {
-      scene.signers(true, true);
-      const outcome = await act(
-        "Signer 2",
-        "Approve the repair",
-        "approve",
-        { tag, signer: partner.publicKey(), id },
-        partner,
-      );
-      if ("refused" in outcome) return refusal(outcome);
-      const { ready_at } = await cliquet.read("proposal", { tag, id });
-      steps.append(early, wait);
-      this.#sunrise(Number(ready_at), wait, () => steps.append(late));
-      return `Two signatures out of two. Now everyone gets ${delay} seconds to object. A real team would pick days.`;
-    });
-    const early = this.move("Install it right now", async () => refusal(await install()));
-    const wait = h("p", { className: "countdown" });
-    const late = this.move(
-      "Install the repaired code",
+    const propose = this.move(
+      "Signer 1: propose the repaired code",
+      async () => {
+        scene.say(null);
+        const action = { tag: "Replace", values: [sha256(wasm.demo_vault_fixed)] };
+        const outcome = await act(
+          "Signer 1",
+          "Propose the repaired code",
+          "propose",
+          { tag, signer: owner.publicKey(), action },
+          owner,
+        );
+        if ("refused" in outcome) return refusal(outcome);
+        id = outcome.value;
+        steps.append(alone);
+        return "Proposed. It checks deposits before lending.";
+      },
+      { served: () => id >= 0 },
+    );
+    const alone = this.move(
+      "Signer 1: install it alone",
       async () => {
         const outcome = await install();
-        if ("refused" in outcome) return refusal(outcome);
-        scene.look("bank");
-        scene.shutters(Object.keys(NAMES), 0);
-        await this.refresh();
-        steps.append(last);
-        return "All three vaults run the repaired code. The guards are gone, no longer needed.";
+        steps.append(approve);
+        return refusal(outcome);
       },
-      { main: true },
+      { served: () => true },
     );
-    const last = this.move("Send the thief one more time", async () => {
-      const outcome = await this.borrow("borrow", 1, LOOT);
-      steps.append(this.onward("What about a faster thief?"));
-      return "refused" in outcome
-        ? [
-            h("b", {}, outcome.refused.name),
-            " This time it is the vault itself that says no. The hole is closed.",
-          ]
-        : "The thief got through.";
-    });
+    const approve = this.move(
+      "Signer 2: approve",
+      async () => {
+        scene.signers(true, true);
+        const outcome = await act(
+          "Signer 2",
+          "Approve the repair",
+          "approve",
+          { tag, signer: partner.publicKey(), id },
+          partner,
+        );
+        if ("refused" in outcome) return refusal(outcome);
+        over.approval = true;
+        const { ready_at } = await cliquet.read("proposal", { tag, id });
+        steps.append(early, wait);
+        this.#sunrise(Number(ready_at), wait, () => {
+          if (over.repair) return;
+          retire(early.querySelector("button"));
+          steps.append(late);
+        });
+        return `Two signatures out of two. Now everyone gets ${delay} seconds to object. A real team would pick days.`;
+      },
+      { served: () => over.approval },
+    );
+    // Clicked at the last moment, the first of these two buttons works as well.
+    const repair = async () => {
+      const outcome = await install();
+      if ("refused" in outcome) return refusal(outcome);
+      over.repair = true;
+      for (const move of [early, late]) retire(move.querySelector("button"));
+      scene.look("bank");
+      scene.shutters(Object.keys(NAMES), 0);
+      await this.refresh();
+      steps.append(last);
+      return "All three vaults run the repaired code. The guards are gone, no longer needed.";
+    };
+    const early = this.move("Install it right now", repair);
+    const wait = h("p", { className: "countdown" });
+    const late = this.move("Install the repaired code", repair, { main: true });
+    const last = this.move(
+      "Send the thief one more time",
+      async () => {
+        const outcome = await this.borrow("borrow", 1, LOOT);
+        steps.append(this.onward("What about a faster thief?"));
+        return "refused" in outcome
+          ? [
+              h("b", {}, outcome.refused.name),
+              " This time it is the vault itself that says no. The hole is closed.",
+            ]
+          : "The thief got through.";
+      },
+      { served: () => true },
+    );
     steps.append(propose);
     return [
       h(
@@ -885,6 +919,8 @@ export class Story {
     const { scene, network, deployed, wasm, receipts, delay } = this.stage;
     const limit = 600;
     const steps = h("div");
+    const once = { served: () => true };
+    let ready = false;
     const open = this.move(
       `Open it, and allow ${limit} XLM an hour`,
       async () => {
@@ -919,50 +955,63 @@ export class Story {
         );
         await this.refresh();
         scene.say("guardian", "Good night, everyone.");
+        ready = true;
         steps.append(empty);
         return "8 p.m., and nothing is wrong. Each vault may lend 600 XLM, and its count goes down as time passes, all of it in an hour. The guardian can go to bed.";
       },
-      { main: true },
+      { main: true, served: () => ready },
     );
-    const empty = this.move("At 3 a.m., take all 2,500 XLM in one transaction", async () => {
-      scene.say(null);
-      scene.guardian("asleep");
-      scene.clock(180);
-      const outcome = await this.borrow("borrow", 0, DEPOSIT);
-      steps.append(settle);
-      if (!("refused" in outcome)) return "The thief got through.";
-      return [
-        h("b", {}, outcome.refused.name),
-        " Nobody woke up, and nobody had to. The money is still there.",
-      ];
-    });
-    const settle = this.move("Settle for 400 XLM", async () => {
-      const outcome = await this.borrow("borrow", 0, 400);
-      steps.append(honest);
-      scene.look("vaults");
-      this.#watchRefill();
-      if ("refused" in outcome) return outcome.refused.name;
-      return `That is the price of a limit: up to ${limit} XLM at once, and twice that over an hour at the very worst. Watch the red plate of vault 1. It gains 10 XLM a minute.`;
-    });
-    const honest = this.move("As a customer, borrow 100 XLM from vault 3", async () => {
-      const { owner } = this.bank.people;
-      scene.look("counter");
-      const outcome = await this.attempt(
-        "Customer",
-        "borrow 100 XLM, vault 3",
-        this.bank.vaults[2],
-        "borrow",
-        { borrower: owner.publicKey(), amount: units(100) },
-        owner,
-        [["debt_of", { who: owner.publicKey() }]],
-      );
-      if ("refused" in outcome) return outcome.refused.name;
-      await Promise.all([scene.money(2, "borrow"), this.refresh()]);
-      scene.henPaid();
-      scene.say("customer", "Same as every day.");
-      steps.append(this.onward("Close the case"));
-      return "Granted. The bank does business all year with this guard on.";
-    });
+    const empty = this.move(
+      "At 3 a.m., take all 2,500 XLM in one transaction",
+      async () => {
+        scene.say(null);
+        scene.guardian("asleep");
+        scene.clock(180);
+        const outcome = await this.borrow("borrow", 0, DEPOSIT);
+        steps.append(settle);
+        if (!("refused" in outcome)) return "The thief got through.";
+        return [
+          h("b", {}, outcome.refused.name),
+          " Nobody woke up, and nobody had to. The money is still there.",
+        ];
+      },
+      once,
+    );
+    const settle = this.move(
+      "Settle for 400 XLM",
+      async () => {
+        const outcome = await this.borrow("borrow", 0, 400);
+        steps.append(honest);
+        scene.look("vaults");
+        this.#watchRefill();
+        if ("refused" in outcome) return outcome.refused.name;
+        return `That is the price of a limit: up to ${limit} XLM at once, and twice that over an hour at the very worst. Watch the red plate of vault 1. It gains 10 XLM a minute.`;
+      },
+      once,
+    );
+    const honest = this.move(
+      "As a customer, borrow 100 XLM from vault 3",
+      async () => {
+        const { owner } = this.bank.people;
+        scene.look("counter");
+        const outcome = await this.attempt(
+          "Customer",
+          "borrow 100 XLM, vault 3",
+          this.bank.vaults[2],
+          "borrow",
+          { borrower: owner.publicKey(), amount: units(100) },
+          owner,
+          [["debt_of", { who: owner.publicKey() }]],
+        );
+        if ("refused" in outcome) return outcome.refused.name;
+        await Promise.all([scene.money(2, "borrow"), this.refresh()]);
+        scene.henPaid();
+        scene.say("customer", "Same as every day.");
+        steps.append(this.onward("Close the case"));
+        return "Granted. The bank does business all year with this guard on.";
+      },
+      once,
+    );
     steps.append(open);
     return [
       h(
@@ -1021,6 +1070,11 @@ export class Story {
       h("a", { className: "button main", href: "#try" }, "Try your contract"),
     ];
   }
+}
+
+/** A move that has served its purpose. It keeps the focus. @param {Element | null} button */
+function retire(button) {
+  if (button) button.ariaDisabled = "true";
 }
 
 /** @param {Uint8Array} bytes @param {string} name */

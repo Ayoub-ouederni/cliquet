@@ -49,7 +49,7 @@
             Taken <span><b>…</b> USDC</span> <small></small>
           </p>
           <p id="saved">
-            Saved <span><b>…</b> USDC</span> <small></small>
+            Would be saved <span><b>…</b> USDC</span> <small></small>
           </p>
         </div>
         <div class="scene night" id="night"></div>
@@ -64,23 +64,28 @@
             <dt>What is real</dt>
             <dd>
               Each sack is a transaction of that night, at its time on the public ledger, and as big
-              as what it took. Open one to look it up.
+              as what it took. Open one to look it up. Chalk marks are for what is gone, some of
+              them behind the thief.
             </dd>
           </div>
           <div>
             <dt>What is supposed</dt>
             <dd>
-              That the pool had been opened from a fleet, and that the thief would have done the
-              same. The robbed pool could not have joined that night: nothing in its code lets it
-              change.
+              That the pool had been opened from a fleet: the robbed one could not join, nothing in
+              its code lets it change. That the thief would have done the same. And that the
+              guardian knew which rule to pick. One who did not could have stopped all trading, and
+              left withdrawals open.
             </dd>
           </div>
           <div>
             <dt>What we tried</dt>
             <dd>
               The same theft on the test network, against the same code, with invented money. The
-              first round took 46,372.24 dollars, as in August. Our bot saw it, and
-              <a href="#evidence" id="replayed">the second was refused</a>.
+              first round took 46,372.24 dollars, as in August. Our bot, told in advance which rule
+              to install, saw it, and
+              <a href="#evidence" id="replayed">the second was refused</a>. Our thief needs six
+              transactions for a round. The real one did it in one, so nobody could have stepped in
+              before the end of the first.
             </dd>
           </div>
         </dl>
@@ -158,7 +163,10 @@
             >Open a .wasm file<input id="file" type="file" accept=".wasm"
           /></label>
         </form>
-        <p class="small">Or one of these, as published by their teams:</p>
+        <p class="small">
+          Addresses are looked up on the public test network, also when you practice offline. Or
+          take one of these, as published by their teams:
+        </p>
         <div id="real" class="chips"></div>
         <div id="report" aria-live="polite"></div>
       </section>

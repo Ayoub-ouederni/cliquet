@@ -18,6 +18,9 @@ import { sleep } from "./network.js";
  * @property {import("./rules.js").Rule} rule
  */
 
+/** After this many looks in a row that told nothing, someone should know. */
+const BLIND = 10;
+
 /** @typedef {{ vault: string | null, what: string }} Alarm `vault` is null for all of them together */
 
 export class Watchman {
@@ -36,6 +39,8 @@ export class Watchman {
     this.orders = orders;
     /** For each signal, what it read. @type {{ time: number, readings: import("./signals.js").Reading[] }[][]} */
     this.seen = orders.signals.map(() => []);
+    /** For each signal, how many looks in a row told nothing. */
+    this.blind = orders.signals.map(() => 0);
     /** The guard we installed. @type {number | null} */
     this.installed = null;
   }
@@ -65,13 +70,17 @@ export class Watchman {
     return { fee, purse };
   }
 
-  /** Looks once. @returns {Promise<Alarm | null>} */
+  /**
+   * Looks once. Throws when it has not seen anything for a while.
+   * @returns {Promise<Alarm | null>}
+   */
   async look() {
     const { vaults, signals, window } = this.orders;
     const { network } = this.cliquet;
     const readings = await Promise.all(signals.map((signal) => signal.read(network, vaults)));
     const time = Date.now();
     for (const [i, now] of readings.entries()) {
+      this.blind[i] = now ? 0 : this.blind[i] + 1;
       if (!now) continue;
       const seen = this.seen[i].filter((past) => time - past.time <= window * 1000);
       this.seen[i] = [...seen, { time, readings: now }];
@@ -85,6 +94,11 @@ export class Watchman {
           return { vault, what: signals[i].say(peak, value) };
       }
     }
+    const longest = Math.max(...this.blind);
+    if (longest > 0 && longest % BLIND === 0)
+      throw new Error(
+        `The last ${longest} looks told nothing: the node answers from several ledgers at once.`,
+      );
     return null;
   }
 

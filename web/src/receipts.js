@@ -36,13 +36,17 @@ export class Receipts {
       proof.replaceChildren(link(this.network.link("tx", hash), short(hash)));
     };
     return {
-      /** @param {{ hash: string, fee: bigint }} receipt */
-      accept: ({ hash, fee }) => {
+      /** @param {{ hash: string, fee: bigint, overtaken?: string | null }} receipt */
+      accept: ({ hash, fee, overtaken }) => {
         this.sent += 1;
         settle("ok", "OK");
         prove(hash);
         const xlm = Number(fee) / 1e7;
-        why.textContent = `Fee ${xlm < 0.01 ? xlm.toPrecision(1) : xlm.toFixed(2)} XLM`;
+        why.replaceChildren(`Fee ${xlm < 0.01 ? xlm.toPrecision(1) : xlm.toFixed(2)} XLM`);
+        if (overtaken) {
+          const first = link(this.network.link("tx", overtaken), "first try");
+          why.append(". A patch overtook the ", first, ".");
+        }
       },
       /** @param {{ name: string, meaning: string }} reason */
       refuse: ({ name, meaning }) => {

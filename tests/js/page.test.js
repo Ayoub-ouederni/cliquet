@@ -115,6 +115,75 @@ describe("the visit", { concurrency: true }, () => {
   }
 });
 
+describe("other choices than the usual ones", () => {
+  const skip = !existsSync(chromium.executablePath()) && "run `npx playwright install` first";
+  const only = NETWORK !== "practice" && "the visit covers the test network";
+  /** Plays some buttons, and gives what the last one said. */
+  const player = (page) => async (labels) => {
+    let words = "";
+    for (const label of labels) {
+      const button = page.getByRole("button", { name: label, exact: true });
+      const move = page.locator(".now .move").filter({ has: button });
+      const out = (await move.count()) ? await move.locator(".out").elementHandle() : null;
+      await button.click();
+      await page.waitForFunction(() => !document.querySelector("#panel.busy"));
+      words = (await out?.innerText()) ?? "";
+    }
+    return words;
+  };
+
+  test(
+    "one door closed, the other forgotten, and signers in no hurry",
+    { skip: skip || only },
+    async () => {
+      const browser = await chromium.launch();
+      try {
+        const { page, troubles } = await open(browser, {});
+        const play = player(page);
+        await play(["Open my bank", "Borrow 800 XLM from vault 1", "Wake the guardian"]);
+        await page.getByRole("checkbox", { name: "borrow_to" }).uncheck();
+        await page.locator("#rule").selectOption("close");
+        await play(["Turn the crank", "Be the thief again"]);
+        assert.match(await play(["Borrow 300 XLM from vault 2"]), /DoorClosed/);
+        assert.match(await play(["Send 300 XLM to a friend instead"]), /This door let you through/);
+        await play(["As a customer, withdraw 2,500 XLM"]);
+        const lesson = await page.locator(".now .body").innerText();
+        assert.match(lesson, /Closed means closed.* But the other door is still open/);
+        assert.doesNotMatch(lesson, /cap/i);
+        await play([
+          "Now, steal the guardian’s key",
+          "Close withdrawals",
+          "Slip in code of my own",
+        ]);
+        await play(["Put the old code back", "Take the patch off"]);
+        assert.match(await play(["Reopen, with a cap of 9,000 XLM"]), /at once: DoorClosed/);
+        await play(["Check what changed", "Compare the bytes", "Wake the signers"]);
+        await play(["Signer 1: propose the repaired code", "Signer 1: install it alone"]);
+        await play(["Signer 2: approve"]);
+
+        // Nobody tries before the delay is over. Then only one button is left.
+        const late = page.getByRole("button", { name: "Install the repaired code" });
+        await late.waitFor();
+        const early = page.getByRole("button", { name: "Install it right now" });
+        assert.equal(await early.getAttribute("aria-disabled"), "true");
+        // A click on it that was already on its way works like the other one.
+        await early.evaluate((button) => button.removeAttribute("aria-disabled"));
+        assert.match(
+          await play(["Install it right now"]),
+          /All three vaults run the repaired code/,
+        );
+        assert.equal(await late.getAttribute("aria-disabled"), "true");
+        assert.match(await play(["Send the thief one more time"]), /DepositBacksDebt/);
+        await play(["What about a faster thief?"]);
+        await page.getByRole("button", { name: "Open it, and allow 600 XLM an hour" }).waitFor();
+        assert.deepEqual(troubles, []);
+      } finally {
+        await browser.close();
+      }
+    },
+  );
+});
+
 describe("the August 2026 file", { concurrency: true }, () => {
   const views = [
     ...BROWSERS,

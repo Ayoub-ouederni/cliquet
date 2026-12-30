@@ -63,7 +63,8 @@ const evidence = {
 writeFileSync(file, JSON.stringify(evidence, null, 2) + "\n");
 
 // The README links to some of these transactions. The same step of the same
-// story takes the place of the old one.
+// story takes the place of the old one. Costs stay as they are: only the first
+// patch of its kind pays for its code, and check-evidence.mjs checks them.
 const readme = new URL("../README.md", import.meta.url);
 let text = readFileSync(readme, "utf8");
 for (const { title, steps } of before.stories) {

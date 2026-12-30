@@ -6,11 +6,11 @@ In August 2026 an attacker took [717,519 USDC from a pool behind Blend](https://
 
 Cliquet is a third button. One guardian closes a single function of a live contract, caps what it lets out, or refuses the one kind of call that does the damage, in one transaction. The guardian never supplies code. A contract on the ledger takes the code that is running, adds a small guard in front of the function, and installs the result. The guard can refuse a call or pass it on untouched, so a stolen guardian key cannot take money or lock customers in.
 
-We played that theft again on the test network, against the pool's own code, with invented money. The first round took what the first one took in August, 46,372.24 dollars. Our bot saw it during the first round and [patched the pool](https://stellar.expert/explorer/testnet/tx/8d10b483c53e03f8997b94c21f91fc60cf07beef8663d55685b72eb27137191d). [The second round was refused](https://stellar.expert/explorer/testnet/tx/2037e38536bb14f652f22168b3f692280829c081e6f9fee768a870a32c4f1776), while customers went on trading and [taking their money out](https://stellar.expert/explorer/testnet/tx/f34520f4e667bf6a8e1ac2c13a21abfa0725a0ffec0ee1812e1527f036c830ad).
+We played that theft again on the test network, against the pool's own code, with invented money. The first round took what the first one took in August, 46,372.24 dollars. Our bot, which we had told which rule to install, saw it during the first round and [patched the pool](https://stellar.expert/explorer/testnet/tx/8d10b483c53e03f8997b94c21f91fc60cf07beef8663d55685b72eb27137191d). [The second round was refused](https://stellar.expert/explorer/testnet/tx/2037e38536bb14f652f22168b3f692280829c081e6f9fee768a870a32c4f1776), while customers went on trading and [taking their money out](https://stellar.expert/explorer/testnet/tx/f34520f4e667bf6a8e1ac2c13a21abfa0725a0ffec0ee1812e1527f036c830ad).
 
-![The night of the August 2026 theft, drawn as a street and a bank. The guardian wakes up 20 minutes after the first theft and drops a gate marked "no dollars for dollars". 241,214 USDC are gone in 6 visits, 476,305 are saved.](docs/images/august.png)
+![The night of the August 2026 theft, drawn as a street and a bank. The guardian wakes up 20 minutes after the first theft and drops a gate marked "no dollars for dollars". 241,214 USDC are gone in 6 visits, 476,305 would be saved.](docs/images/august.png)
 
-On the page, you choose when the guardian wakes up. The 36 thefts are the real ones, read from the main network. The gate is not: the pool of August had no way to take a patch, and this shows one that had, robbed at the same pace.
+On the page, you choose when the guardian wakes up. The 36 thefts are the real ones, read from the main network. The gate is not: the pool of August had no way to take a patch, and this shows one that had, robbed at the same pace, with a guardian who knew the right rule.
 
 _Cliquet_ is French for the pawl of a ratchet, the little part that lets a wheel turn one way only.
 
@@ -80,7 +80,7 @@ flowchart LR
 ```
 
 - **The guardian** sends the code the fleet runs now, up to 8 functions, and one of the five rules below. Cliquet checks the hash of that code, so there is no way to send anything else.
-- **The guard** is a little Wasm, 12 bytes to close and up to 230 to cap over a period, added after the last function. The exported name now leads to the guard, and the guard leads to the original. Existing functions keep every byte. The [engine](crates/patch/src) that writes it has no dependency, and the same code runs on the ledger, in the page and in the command line.
+- **The guard** is a little Wasm, 12 bytes to close and up to 240 to cap over a period, added after the last function. The exported name now leads to the guard, and the guard leads to the original. Existing functions keep every byte. The [engine](crates/patch/src) that writes it has no dependency, and the same code runs on the ledger, in the page and in the command line.
 - **A cap is a running total**, kept in the storage of each guarded contract and shared by all the functions of the patch. Asking for less, more often, or through the other door does not get around it.
 - **Guards stack.** A second patch adds a second guard, and the first one stays.
 - **The signers** alone can lift a guard, install a real fix or change the settings: several signatures, then a delay everyone can see.
@@ -97,7 +97,7 @@ A contract that is already live can join in one transaction, with its code uncha
 
 ## A bot can hold the key
 
-The guardian's key can only make a contract refuse, so a program can have it. Ours watches what the vaults hold and patches the doors you chose when money leaves too fast. For a pool people trade with, where money comes and goes all day, it watches what one share is worth: honest trades never lower it, whatever their size, and one round of the August theft lowers it by 1.2%. We attacked our vaults 15 times on the test network. Every time the patch was in the next ledger, 5 seconds after the first theft, and the thief got away with one or two loans of 400 XLM out of 7,500. Try it, with real transactions or offline (this needs Node 22.12 or later):
+The guardian's key can only make a contract refuse, so a program can have it. Ours watches what the vaults hold and patches the doors you chose when money leaves too fast. For a pool people trade with, where money comes and goes all day, it watches what one share is worth: honest trades never lower it, whatever their size, and one round of the August theft lowers it by 1.22%. We attacked our vaults 15 times on the test network. Every time the patch was in the next ledger, 5 seconds after the first theft, and the thief got away with one or two loans of 400 XLM out of 7,500. Try it, with real transactions or offline (this needs Node 22.12 or later):
 
 ```sh
 npm install
@@ -111,7 +111,7 @@ A theft that fits in one transaction is over before any bot looks. For that one,
 
 ## What we checked
 
-- **Every guard, proved.** A guard depends on its rule, on how many arguments the function takes and on which one it looks at. That makes 561 shapes, and at every push [Z3](proof/prove.py) reads each one back from its bytes and looks for an input, a stored value or a time that breaks the promise: either the original runs once, with the same arguments, and its answer comes back untouched, or the call is refused for the reason of the rule. It finds none. It then checks itself on 1,074 guards broken on purpose.
+- **Every guard, proved.** A guard depends on its rule, on how many arguments the function takes and on which one it looks at. That makes 561 shapes, and at every push [Z3](proof/prove.py) reads each one back from its bytes and looks for an input, a stored value or a time that breaks the promise: either the original runs once, with the same arguments, and its answer comes back untouched, or the call is refused for the reason of the rule. It finds none. It then checks itself on 1,074 guards changed on purpose. [What it takes for granted](docs/SECURITY.md#what-is-proved-and-what-is-not) is written down.
 - **Real contracts.** 937 patches, on every function of 14 contracts published by Blend, Circle, Chainlink, Comet, OpenZeppelin, Pyth, RedStone, Reflector, Soroswap and Stellar Private Payments. The Soroban host accepted them all, and nothing but the guards had changed.
 - **Random calls.** 12,800 calls on a patched vault and on an identical one without patch, then the same on the code of Comet and of Blend. No call went through that the original would have refused, or gave another result. The same test does catch guards we broke on purpose.
 - **A second reader.** The page and the command line read patches with [code written apart from the engine](client/guards.js). Flip any bit of a guard, and it either says so or shows the rule that changed.
@@ -120,7 +120,7 @@ A theft that fits in one transaction is over before any bot looks. For that one,
 - **The compiled files.** At every push, a fresh Linux machine compiles the contracts and the engine again and gets the bytes in `artifacts/`, those of the test network.
 - **The page.** The whole visit, in Chromium and WebKit, on a computer and on a phone.
 
-An emergency costs what it costs to install code. On the test network we paid [4.6 XLM](https://stellar.expert/explorer/testnet/tx/a26edb9cb941ae6c3d6a716d0830378218f509893bc87f8f25ac093e62a8bdd8) for our 6.5 KB vault and [9.3 XLM](https://stellar.expert/explorer/testnet/tx/dbfc787675b27dbef1f3ca84f27cf8f8e1b3b086aa85a954ac900b7b44c00370) for Circle's 90 KB bridge, and under 0.1 XLM once the same patched code had been installed before. The main network asks for more, because code must be paid for longer there: 87 XLM for a 57 KB contract, in our simulation.
+An emergency costs what it costs to install code. On the test network we paid [4.6 XLM](https://stellar.expert/explorer/testnet/tx/2777fef3c7d75cd3a856a7f407bbef2770f43e775d7c692e4abc9b7ab3fc2370) for our 6.5 KB vault and [9.3 XLM](https://stellar.expert/explorer/testnet/tx/dbfc787675b27dbef1f3ca84f27cf8f8e1b3b086aa85a954ac900b7b44c00370) for Circle's 90 KB bridge, and under 0.1 XLM once the same patched code had been installed before. The main network asks for more, because code must be paid for longer there: 87 XLM for a 57 KB contract, in our simulation.
 
 ## Limits
 
@@ -133,7 +133,7 @@ An emergency costs what it costs to install code. On the test network we paid [4
 - **Caps count raw amounts, for each contract on its own.** Use one cap for one token. Ten contracts capped at 500 can let out 5,000. Amounts of 2^55 units or more are refused.
 - **A call on its way when the patch lands fails, once.** It names the old code, so it has to be prepared again. Our client does that by itself.
 - **Large contracts have less room.** A transaction can write 132,096 bytes, and an emergency writes the whole code. Up to 105,000 bytes of code, all 32 patches a fleet can hold fit. At 120,000 bytes about 15 do, and at 130,000 one.
-- **A stolen guardian key is a nuisance.** It can close every door you did not protect, and stack up to 32 patches. If closing `repay` or `liquidate` would hurt your customers, protect them too.
+- **A stolen guardian key is a nuisance.** It can close every door you did not protect, and stack up to 32 patches. If closing `repay`, `liquidate` or a price update would hurt your customers, protect them too.
 - **The signers keep full power, after the delay.** So does your contract's own `upgrade` key, until a guardian closes that door as well.
 
 [docs/SECURITY.md](docs/SECURITY.md) goes through who can do what.
@@ -143,6 +143,7 @@ An emergency costs what it costs to install code. On the test network we paid [4
 - The vault is ours, and its hole is left open on purpose. The money is test XLM. The thief, the customer and the signers are keys your browser makes and forgets.
 - _Practice, offline_ runs the real contract engine with the limits and prices of the test network. Around it there is one node, no consensus, and only the operations the demo needs.
 - We tested the published code of Circle and Comet on our own copies, with tokens we made up. None of the teams named here is involved in this project.
+- We chose the rule for the replay knowing how the theft worked. A guardian who does not know closes trading altogether, and withdrawals stay open.
 - The thief of August did each round in a single transaction. Ours does the same six calls one by one, so the bot could step in during the first round. In August it could only have done so after it. We publish no contract that does a round in one go.
 - Nobody has audited Cliquet. It runs on the test network only, and should stay there until someone has.
 - The bot has one simple rule, a drop within a time window. A thief patient enough to stay under it is not noticed, and one who takes everything in a single transaction is gone before it looks. Only a limit set in advance holds that one.

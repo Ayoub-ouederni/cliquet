@@ -50,6 +50,9 @@ const LIMITS = xdr.LedgerKey.configSetting(
 /** Simulations need a source account, but it does not have to exist. */
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
+/** How long a transaction can wait for its ledger, in seconds. */
+const VALID = 120;
+
 /** Under this, in bytes, a transaction is never too large. */
 const LARGE = 100_000;
 
@@ -86,6 +89,7 @@ export class Refused extends Error {
  * @property {ScVal | undefined} returnValue
  * @property {any} value the return value, as plain JavaScript
  * @property {bigint} fee charged, in stroops
+ * @property {string | null} [overtaken] the first try, when a patch arrived just before it
  */
 
 export class Network {
@@ -181,7 +185,7 @@ export class Network {
   /**
    * Simulates, signs, sends, and waits for the result. A call prepared just
    * before a patch does not mention the new code, and fails if it arrives just
-   * after. It is then prepared again, once.
+   * after. It is then prepared again, once, and the receipt says so.
    * @param {Op} operation
    * @param {Keypair} source pays the fee
    * @param {Keypair[]} [signers] other accounts whose authorization is needed
@@ -201,9 +205,9 @@ export class Network {
     }
     const tx = rpc.assembleTransaction(this.#build(account, [operation]), sim).build();
     tx.sign(source);
-    return this.#submit(tx).catch((e) => {
+    return this.#submit(tx).catch(async (e) => {
       if (!(e instanceof Refused && e.stale) || again) throw e;
-      return this.send(operation, source, signers, true);
+      return { ...(await this.send(operation, source, signers, true)), overtaken: e.hash };
     });
   }
 
@@ -294,7 +298,7 @@ export class Network {
     });
     for (const operation of operations) builder.addOperation(operation);
     if (soroban) builder.setSorobanData(soroban.data);
-    return builder.setTimeout(120).build();
+    return builder.setTimeout(VALID).build();
   }
 
   /** @param {Op} operation @param {Simulation} sim @param {Keypair[]} signers */
@@ -337,11 +341,13 @@ export class Network {
       throw new Error(`The network did not take the transaction: ${why}`);
     }
     const { hash } = sent;
+    // As long as it could still go through, sending it again could do it twice.
     const done = await this.server.pollTransaction(hash, {
-      attempts: 120,
+      attempts: 2 * (VALID + 10),
       sleepStrategy: () => 500,
     });
-    if (done.status === "NOT_FOUND") throw new Error(`No news of transaction ${hash}`);
+    if (done.status === "NOT_FOUND")
+      throw new Error(`Transaction ${hash} did not reach the ledger in time.`);
     if (done.status === "FAILED") {
       const events = done.diagnosticEventsXdr ?? [];
       const error = firstError(events);

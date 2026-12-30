@@ -16,7 +16,7 @@ npx playwright install chromium webkit   # once, for the page tests
 npm test                                 # types, client, command line, stories, page: about 40 seconds
 npm run fetch-real                       # once, the real contracts some tests use
 cargo test --release -- --include-ignored   # contracts and engine
-npm run prove                            # the proof, about a minute, see below
+npm run prove                            # the proof, one to four minutes, see below
 npm run check-evidence                   # asks the test network about our transactions
 ```
 

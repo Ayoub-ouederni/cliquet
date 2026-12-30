@@ -7,6 +7,7 @@ import { Bank, LENDING_DOORS, units } from "../../client/bank.js";
 import { Cliquet } from "../../client/cliquet.js";
 import { cap, CLOSE } from "../../client/rules.js";
 import { Network } from "../../client/network.js";
+import { Watchman } from "../../client/watch.js";
 import { artifact, loadEngine } from "../../client/node.js";
 import { PRACTICE_PASSPHRASE, preparePractice } from "../../client/practice.js";
 import { emergency } from "../../scripts/stories.mjs";
@@ -131,7 +132,8 @@ test("a call that crosses a patch on its way is prepared again", async () => {
     };
   };
   patchFirst(cap(units(500)));
-  await bank.steal(0, units(400));
+  const receipt = await bank.steal(0, units(400));
+  assert.match(receipt.overtaken, /^[0-9a-f]{64}$/, "the first try is not hidden");
   assert.equal(sent, 3, "the patch, the call, and the call again");
   const { vaults } = await bank.look();
   assert.equal(vaults[0].balance, units(2_100), "it counted once");
@@ -139,4 +141,22 @@ test("a call that crosses a patch on its way is prepared again", async () => {
 
   patchFirst(CLOSE);
   await assert.rejects(bank.steal(1, units(400)), { message: "DoorClosed" });
+});
+
+test("a bot that sees nothing for a while says so", async () => {
+  let clear = false;
+  const signal = { drop: 0.1, read: async () => (clear ? [{ vault: "C", value: 1 }] : null) };
+  const orders = { tag: "", vaults: ["C"], signals: [signal], window: 300, doors: [], rule: CLOSE };
+  const bot = new Watchman(/** @type {any} */ ({}), Keypair.random(), orders);
+  const looks = async (times) => {
+    let complaints = 0;
+    for (let i = 0; i < times; i++) await bot.look().catch(() => (complaints += 1));
+    return complaints;
+  };
+  assert.equal(await looks(9), 0);
+  assert.equal(await looks(11), 2, "after 10 looks, and after 20");
+  clear = true;
+  assert.equal(await looks(1), 0);
+  clear = false;
+  assert.equal(await looks(9), 0, "it counts from the last look that told something");
 });

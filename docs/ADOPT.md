@@ -14,7 +14,7 @@ It says whether the contract can join as it is, and which rules fit each of its 
 
 - **Is there a separate way out for customers?** If one function both lends and pays back, closing it traps people. Split it first.
 - **Which functions let money out?** List them all. `borrow` and `borrow_to` lead to the same room, and a guard only covers the doors it is given.
-- **Is there room?** A guard adds 12 to 230 bytes, and one transaction can write 132,096 bytes, new code included. Up to 105,000 bytes of code, 32 patches of two functions fit. At 120,000 there is room for about 15, at 130,000 for one.
+- **Is there room?** A guard adds 12 to 240 bytes, and one transaction can write 132,096 bytes, new code included. Up to 105,000 bytes of code, 32 patches of two functions fit. At 120,000 there is room for about 15, at 130,000 for one.
 
 ## 2. Write the rules
 
@@ -107,7 +107,7 @@ node bin/cliquet.js without <fleet> request_type=4 submit --vault <contract>
 
 A guard can only call what the contract already calls, which is where the last column comes from. `inspect` tells you which rules fit.
 
-Amounts are in the smallest unit of the token: 5000000000 is 500 XLM. The count starts from zero with each patch, on each contract, and does not go down when customers pay back. With `--per`, it goes down as time passes, by the whole total over the period. At most the total gets out at once, and at most twice the total over any stretch as long as the period.
+Amounts are in the smallest unit of the token: 5000000000 is 500 XLM. The count starts from zero with each patch, on each contract, unless the contract brings an old one from another fleet. It does not go down when customers pay back. With `--per`, it goes down as time passes, by the whole total over the period. At most the total gets out at once, and at most twice the total over any stretch as long as the period.
 
 `--vault` is optional, and worth it: the call then fails unless that contract really ends up on the patched code, and its rent is paid.
 

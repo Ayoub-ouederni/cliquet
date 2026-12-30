@@ -513,12 +513,10 @@ export class Toolbox {
           this.guardian
             ? `To place it: place_guard with code_after ${after}`
             : "This connector cannot place it: the guardian mode is off. Whoever starts the connector can turn it on, with CLIQUET_GUARDIAN=on.",
-          ...(place === this.#practice
-            ? []
-            : [
-                "A human who has the guardian's key in CLIQUET_SECRET can send it with:",
-                `  ${commandFor(tag, given)} --expect ${after}`,
-              ]),
+          place === this.#practice
+            ? "On a live fleet, a human who has the guardian's key in CLIQUET_SECRET could also send it with:"
+            : "A human who has the guardian's key in CLIQUET_SECRET can send it with:",
+          `  ${commandFor(tag, given)} --expect ${after}`,
         ].join("\n");
       },
     };

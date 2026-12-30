@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   start:
-    name: npm start, on a fresh clone
+    name: npm start and the connector, on a fresh clone
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -24,6 +24,8 @@ jobs:
       - run: |
           npm start &
           curl --silent --fail --retry 20 --retry-connrefused --retry-delay 1 http://localhost:4103 | grep Cliquet
+      - run: |
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | node bin/cliquet-mcp.js | grep compare_rules
 
   page:
     name: Page, client, command line

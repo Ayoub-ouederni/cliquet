@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cliquet: emergency patches for Stellar contracts that can only say no</title>
+    <meta
+      name="description"
+      content="Close one door of a live Stellar contract, in one transaction, and leave withdrawals open. Play the thief, the guardian and the guardian gone bad."
+    />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="#top" aria-label="Cliquet, top of the page">
+        <img src="icon.svg" alt="" width="38" height="38" />
+        <span>Cliquet</span>
+      </a>
+      <h1>Emergency patches for Stellar contracts that can only say no.</h1>
+      <div id="network" role="group" aria-label="Network">
+        <button id="testnet" aria-pressed="true">Stellar testnet</button>
+        <button id="practice" aria-pressed="false">Practice, offline</button>
+      </div>
+      <button id="again">Start again</button>
+    </header>
+
+    <main id="top">
+      <section class="stage">
+        <div class="picture">
+          <div id="scene" class="scene"></div>
+          <div id="sheet" class="sheet" hidden></div>
+        </div>
+        <aside id="panel" aria-label="What to do"><p class="loading">Opening the doors…</p></aside>
+        <ol id="receipts" aria-label="Receipts, newest first"></ol>
+      </section>
+
+      <section class="paper" id="august">
+        <h2>The August 2026 file</h2>
+        <p class="intro">
+          On 25 August 2026, at 3:51 a.m. UTC, a thief found a pool behind Blend that swapped
+          dollars for dollars, and lost count each time. They came 36 times in 53 minutes, and left
+          with 717,519 USDC. The pool had a button to stop trading. The only account allowed to
+          press it was locked for good.
+        </p>
+        <div class="plates">
+          <p id="taken">
+            Taken <span><b>…</b> USDC</span> <small></small>
+          </p>
+          <p id="saved">
+            Would be saved <span><b>…</b> USDC</span> <small></small>
+          </p>
+        </div>
+        <div class="scene night" id="night"></div>
+        <div class="when">
+          <label for="alarm">When does the guardian wake up?</label>
+          <input id="alarm" type="range" min="5" step="5" value="1200" />
+        </div>
+        <p id="woken"></p>
+        <div id="moments" class="chips"></div>
+        <dl class="notes">
+          <div>
+            <dt>What is real</dt>
+            <dd>
+              Each sack is a transaction of that night, at its time on the public ledger, and as big
+              as what it took. Open one to look it up. Chalk marks are for what is gone, some of
+              them behind the thief.
+            </dd>
+          </div>
+          <div>
+            <dt>What the replay assumes</dt>
+            <dd>
+              A pool opened from a fleet, the same thief, and a guardian who knows which rule to
+              pick. Closing all trading would also have stopped the thief, with withdrawals left
+              open.
+            </dd>
+          </div>
+          <div>
+            <dt>What we tried</dt>
+            <dd>
+              The same theft on the test network, against the same code, with invented money. The
+              first round took 46,372.24 dollars, as in August. Our bot, told in advance which rule
+              to install, saw it, and
+              <a href="#evidence" id="replayed">the second was refused</a>. Our thief sends the six
+              calls of a round one by one.
+            </dd>
+          </div>
+        </dl>
+        <details class="listing">
+          <summary>The 36 transactions</summary>
+          <table>
+            <tbody id="visits"></tbody>
+          </table>
+        </details>
+      </section>
+
+      <section class="paper" id="how">
+        <h2>One way only</h2>
+        <p class="intro">
+          <i lang="fr">Cliquet</i> is French for the little pawl of a ratchet: it lets the wheel
+          turn one way and stops it dead the other way.
+        </p>
+        <div class="steps">
+          <article>
+            <span class="face" data-face="dog"></span>
+            <h3>The guardian picks a door</h3>
+            <p>
+              They send the code the contract runs now, the functions to guard, and one of five
+              rules, such as “closed” or “500 an hour at most”. There is nothing else to send. New
+              code is not an option.
+            </p>
+          </article>
+          <article>
+            <span class="face" data-face="wheel"></span>
+            <h3>The ledger writes the patch</h3>
+            <p>
+              Cliquet checks the hash of that code, then builds the new version itself, on the
+              network. It puts a small guard in front of each function and leaves every other byte
+              alone.
+            </p>
+          </article>
+          <article>
+            <span class="face" data-face="vault"></span>
+            <h3>The whole fleet switches</h3>
+            <p>
+              Contracts of a fleet look up their code in Cliquet, which protocol 28 made possible
+              (<a href="https://github.com/stellar/stellar-protocol/blob/master/core/cap-0085.md"
+                >CAP-85</a
+              >). One transaction protects them all.
+            </p>
+          </article>
+          <article>
+            <span class="face" data-face="tortoise"></span>
+            <h3>Going back takes a meeting</h3>
+            <p>
+              Lifting a guard or installing the real fix needs several signatures and a delay. The
+              guardian’s key cannot do it, so you can hand it to a bot. Ours closed the door in the
+              next ledger, five seconds after the first theft.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="paper" id="try">
+        <h2>Try your contract</h2>
+        <p class="intro">
+          Paste the address of any contract on the test network, or open its <code>.wasm</code>. The
+          patch is built here, by the engine the ledger runs. Nothing is sent.
+        </p>
+        <form id="lookup">
+          <input
+            id="address"
+            placeholder="C…"
+            aria-label="Contract address"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button class="main">Read it</button>
+          <label class="button"
+            >Open a .wasm file<input id="file" type="file" accept=".wasm"
+          /></label>
+        </form>
+        <p class="small">
+          Addresses are looked up on the public test network, also when you practice offline. Or
+          take one of these, as published by their teams:
+        </p>
+        <div id="real" class="chips"></div>
+        <div id="report" aria-live="polite"></div>
+      </section>
+
+      <section class="paper" id="evidence">
+        <h2>Played for real</h2>
+        <p class="intro">
+          We ran these stories on the test network on <span id="played">…</span>. Refused calls were
+          sent too, so that the ledger itself says why they failed.
+        </p>
+        <div id="stories"></div>
+      </section>
+
+      <section class="paper" id="limits">
+        <h2>Questions and answers</h2>
+        <dl>
+          <dt>My contract has a pause for each function. Why Cliquet?</dt>
+          <dd>
+            Cliquet covers the functions nobody planned a pause for, on contracts that shipped with
+            none, or with one big switch for everything.
+          </dd>
+          <dt>Who chooses what is guarded?</dt>
+          <dd>
+            You name the doors. The guardian picks every function through which money can leave, and
+            the team picks those nobody can touch.
+          </dd>
+          <dt>Can customers still get out?</dt>
+          <dd>
+            Yes: protect the whole way out, <code>withdraw</code>, and <code>repay</code> if
+            withdrawing needs it. No guardian can close it.
+          </dd>
+          <dt>A pool where one function does everything?</dt>
+          <dd>
+            A guard can refuse one kind of request, such as the loans of <code>submit</code>, and
+            let the others through.
+          </dd>
+          <dt>And a theft done in one transaction?</dt>
+          <dd>Set the limit in advance, like the one you set in “The evening before”.</dd>
+          <dt>What does the cap count?</dt>
+          <dd>Amounts, on each contract on its own. Use one cap for one token.</dd>
+          <dt>What if the guardian’s key is stolen?</dt>
+          <dd>
+            It can only make functions refuse. It cannot take money, and it cannot touch the
+            functions you protected.
+          </dd>
+          <dt>Who has the last word?</dt>
+          <dd>The signers, together, after a delay everyone can see.</dd>
+        </dl>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Apache 2.0. Drawn in SVG, by hand and by code. No tracker, no cookie, and no wallet: the
+        keys you use here are made in this tab and forgotten with it.
+      </p>
+    </footer>
+  </body>
+</html>

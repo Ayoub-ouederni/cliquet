@@ -1,0 +1,24 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "cliquet": {
+    "contract": "CA3CY6YU5SZSM4OKOVELPVYM7W6FYAEUKIQMZ4RBAJRQZGWIGBFD6V3K",
+    "code": "e3c454ea3af26484a26fcc0eac14be70530f0ad4105e8f6ce598c61ebb802a7b",
+    "bytes": 47915
+  },
+  "playground": {
+    "contract": "CCCF3ZRGNUHDYUOVTT75XR2V75SNWLQISB5VL4S3XTHAQ4NLAYLOEMX3",
+    "code": "b7363ce7ff2e23fb9591f1ae3ab62fc4abfca87735e185ee775a326f58f3dd65",
+    "bytes": 2107
+  },
+  "vault": {
+    "code": "60ab37874799985e6904da86a331b66ad72d60328694e189ff10637af3e15f9e",
+    "bytes": 6511
+  },
+  "fixedVault": {
+    "code": "9f1c2824cf1ffd11b5ad1a7da51c68d46291cb53407a3440cebc77bdb328fd3d",
+    "bytes": 6973
+  },
+  "deployedAt": "2026-12-29T22:51:27.702Z",
+  "aliveUntilLedger": 7549005
+}

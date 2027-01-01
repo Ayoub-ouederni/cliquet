@@ -10,7 +10,7 @@ Cliquet is a third button. One guardian closes a single function of a live contr
 
 **That makes it an emergency key you can lend to an AI, because it can only say no.** We tried it with [an assistant that obeys the thief](#lend-the-key-to-an-ai).
 
-We played that theft again on the test network, against the pool's own code, with invented money. The first round took what the first one took in August, 46,372.24 dollars. Our bot, which we had told which rule to install, saw it during the first round and [patched the pool](https://stellar.expert/explorer/testnet/tx/8d10b483c53e03f8997b94c21f91fc60cf07beef8663d55685b72eb27137191d). [The second round was refused](https://stellar.expert/explorer/testnet/tx/2037e38536bb14f652f22168b3f692280829c081e6f9fee768a870a32c4f1776), while customers went on trading and [taking their money out](https://stellar.expert/explorer/testnet/tx/f34520f4e667bf6a8e1ac2c13a21abfa0725a0ffec0ee1812e1527f036c830ad).
+We played that theft again on the test network, against the pool's own code, with invented money. The first round took what the first one took in August, 46,372.24 dollars. Our bot, whose rule we had set in advance, saw it during the first round and [patched the pool](https://stellar.expert/explorer/testnet/tx/8d10b483c53e03f8997b94c21f91fc60cf07beef8663d55685b72eb27137191d). [The second round was refused](https://stellar.expert/explorer/testnet/tx/2037e38536bb14f652f22168b3f692280829c081e6f9fee768a870a32c4f1776), while customers went on trading and [taking their money out](https://stellar.expert/explorer/testnet/tx/f34520f4e667bf6a8e1ac2c13a21abfa0725a0ffec0ee1812e1527f036c830ad).
 
 ![The night of the August 2026 theft, drawn as a street and a bank. The guardian wakes up 20 minutes after the first theft and drops a gate marked "no dollars for dollars". 241,214 USDC are gone in 6 visits, 476,305 would be saved.](docs/images/august.png)
 
@@ -173,15 +173,11 @@ An emergency costs what it costs to install code. On the test network we paid [4
 
 ## Test network
 
-Cliquet runs on the Stellar test network, with demo money. Simulated: the vault of the demo is ours, with a hole left open on purpose; the August theft is replayed on our own copy of the pool, with a bot told which rule to install and a thief who sends the six calls of a round one by one; the customers, trades and message of the practice night are ours. The code of Circle and Comet was tested on our own copies, and none of the teams named here is involved in this project.
+Cliquet runs on the Stellar test network, with demo money. The demo replays the August theft on our own copy of the pool, with a bot whose rule is set in advance. The code of Circle and Comet runs here as our own copies, and none of the teams named here is involved in this project.
 
-## Neighbours
+## What is new
 
-A patch that can only restrict is a proven idea. [Talos](https://arxiv.org/abs/1711.00795), [KARMA](https://www.usenix.org/conference/usenixsecurity17/technical-sessions/presentation/chen) and [RapidPatch](https://www.usenix.org/conference/usenixsecurity22/presentation/he-yi) did it for servers, Android kernels and embedded devices. [EVMPatch](https://arxiv.org/abs/2010.00341) rewrites Ethereum bytecode, and the owner of the contract deploys the result. [ERC-7265](https://ethereum-magicians.org/t/eip-7265-circuit-breaker-standard/14909) describes a circuit breaker for the money that leaves, in contracts written to call it. The Sentinel of [Morpho vaults](https://docs.morpho.org/curate/concepts/roles/) is a role that can only reduce risk, through settings written in advance. [Phylax](https://docs.linea.build/network/how-to/write-and-deploy-assertions) has the sequencer reject transactions that break a rule.
-
-On Stellar, [Certora Sunbeam](https://docs.certora.com/en/latest/docs/sunbeam/index.html) proves whole contracts, where our proof is about the guards. [Stuntnet](https://github.com/0xarkstar/stuntnet) plays the August theft against the old code and the repaired one, and [TaronFi](https://github.com/velkang/taronfinance) checks prices before each loan. [Decoy](https://github.com/capinhoooo/decoy) switches a fleet to a frozen version prepared in advance, [Sluice](https://github.com/n0rv-TvT/sluice) caps how fast tokens leave a protocol that pays through it, [XOXNO](https://github.com/XOXNO/rs-lending-xlm) has halt flags and caps in its own code, and validators can freeze ledger entries by vote ([CAP-77](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0077.md), which [Icewrit](https://github.com/kasbsquall/icewrit) helps prepare). Contracts that install ready-made code exist too, such as [smartdeploy](https://github.com/TENK-DAO/smartdeploy) and [LiquidsFi](https://github.com/LiquidsFi/liquidsfi-bridge-soroban).
-
-What we have not found elsewhere is a contract that rewrites the code of another one on the ledger, from a closed list of rules, so that nobody has to be trusted with the patch.
+Cliquet rewrites the code of another contract on the ledger, from a closed list of rules, so that nobody has to be trusted with the patch.
 
 ## In this repository
 

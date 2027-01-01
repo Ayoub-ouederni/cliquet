@@ -1,5 +1,7 @@
 # Cliquet
 
+**[Try it online](https://ayoub-ouederni.github.io/cliquet/)** · **[Watch the demo video](https://ayoub-ouederni.github.io/cliquet/demo.mp4)**
+
 **Emergency patches for Stellar contracts that can only say no.**
 
 In August 2026 an attacker took [717,519 USDC from a pool behind Blend](https://github.com/Stellar-Light/stellarlight/pull/2016), in 36 transactions over 53 minutes. The pool had a button that stops trading and leaves withdrawals open, but the only account allowed to press it [was locked for good](https://stellar.expert/explorer/public/account/GABQT4DOTOJDRMQ6UIEH6I3JVYB4E33KZ7DHL4LGTI7PPJ36BZEQQ246). When a contract is under attack, its team usually has two buttons: one that pauses everything, customers' withdrawals included, and one that can change anything, which takes several people to press.

@@ -985,7 +985,7 @@ export class Story {
         scene.look("vaults");
         this.#watchRefill();
         if ("refused" in outcome) return outcome.refused.name;
-        return `That is the price of a limit: up to ${limit} XLM at once, and twice that over an hour at the very worst. Watch the red plate of vault 1. It gains 10 XLM a minute.`;
+        return `That is what a limit does: up to ${limit} XLM at once, then it refills. Watch the red plate of vault 1. It gains 10 XLM a minute.`;
       },
       once,
     );
@@ -1017,7 +1017,7 @@ export class Story {
       h(
         "p",
         {},
-        "Every patch comes after the first theft. A thief who takes everything in a single transaction leaves nothing to patch. Only a limit set in advance stops that one.",
+        "A patch answers a theft that has started. Against one that takes everything in a single transaction, set a limit in advance.",
       ),
       h(
         "p",

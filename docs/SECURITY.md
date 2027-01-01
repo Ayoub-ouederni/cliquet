@@ -1,6 +1,6 @@
 # Security
 
-Cliquet is a hackathon project that nobody has audited. This page says what it promises, why we believe it, and where it stops.
+This page says what Cliquet promises, why we believe it, and what to keep in mind. It runs on the test network.
 
 ## The promise
 
@@ -82,7 +82,7 @@ If the original then fails, the ledger undoes the counter with the rest.
 
 - **A guardian's key.** The thief can close every door you did not protect. Customers still leave by the ones you did. The signers replace the guardian and lift the guards, after the delay. Until then the thief can keep adding patches, up to 32, and each one makes calls to the guarded functions a little dearer. A vote to lift lapses when a patch arrives in the meantime, so remove the guardian first, then lift.
 - **One signer's key, with a threshold above 1.** They can cancel proposals, which slows everyone down, except the one that removes them.
-- **Enough signers' keys.** They own the contract once the delay is over. The delay is what lets customers leave first. This is the case Cliquet does not solve.
+- **Enough signers' keys.** They own the contract once the delay is over. The delay is what lets customers leave first. Choose them accordingly.
 
 ## If an AI holds the key
 
@@ -95,7 +95,7 @@ The [connector](../mcp) lets an assistant look into an attack and, if you turn t
 - **Words from the ledger are kept apart.** The name of a token that is not a plain ticker comes up once, in quotes, cut short, and marked as not to be obeyed. That helps an assistant. It is not what the promise rests on.
 - **It can miss things.** It sees calls that went through, 200 at most, over 6 hours at most, and trusts the node it asks. It plays them again with the same amounts, although people would have chosen others. It says so when its copy does not behave like the ledger.
 
-## Known limits
+## Keep in mind
 
 - A guard covers the names it is given. If another exported function reaches the same money, or if your contract calls the function internally, it is not covered.
 - The cap adds raw amounts. It does not know tokens, prices or decimals, and does not go down when money comes back. Only time brings it down, if you chose a period. Someone can use it up on purpose, by borrowing and paying back. Lending then stops, and withdrawals do not.

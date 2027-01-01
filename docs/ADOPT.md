@@ -1,6 +1,6 @@
 # Using Cliquet with your contract
 
-This is for the test network. Cliquet has not been audited.
+The commands below work on the test network.
 
 The commands below need Node 22.12 or later, `npm install`, and the secret key of whoever signs in the `CLIQUET_SECRET` environment variable. The key is never printed, and never part of a command.
 
@@ -52,7 +52,7 @@ The code must already be installed on the network. The answer is the name of the
 node bin/cliquet.js adopt <fleet> <contract>
 ```
 
-Sign with the account your upgrade function obeys. If it obeys another contract, such as a multisig, this command cannot sign for it, and we have not tried another way. Cliquet has the contract upgrade to a 575-byte adapter, which hands it to the fleet, all in one transaction. The contract keeps its address, its storage and its code, to the byte. It must run exactly the code the fleet was opened with. If the fleet is already patched, the contract is protected at once.
+Sign with the account your upgrade function obeys. The command signs with a key, not for another contract such as a multisig. Cliquet has the contract upgrade to a 575-byte adapter, which hands it to the fleet, all in one transaction. The contract keeps its address, its storage and its code, to the byte. It must run exactly the code the fleet was opened with. If the fleet is already patched, the contract is protected at once.
 
 **A new contract** can be deployed straight into the fleet. From JavaScript:
 

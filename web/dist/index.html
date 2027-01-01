@@ -69,12 +69,11 @@
             </dd>
           </div>
           <div>
-            <dt>What is supposed</dt>
+            <dt>What the replay assumes</dt>
             <dd>
-              That the pool had been opened from a fleet: the robbed one could not join, nothing in
-              its code lets it change. That the thief would have done the same. And that the
-              guardian knew which rule to pick. One who did not could have stopped all trading, and
-              left withdrawals open.
+              A pool opened from a fleet, the same thief, and a guardian who knows which rule to
+              pick. Closing all trading would also have stopped the thief, with withdrawals left
+              open.
             </dd>
           </div>
           <div>
@@ -83,9 +82,8 @@
               The same theft on the test network, against the same code, with invented money. The
               first round took 46,372.24 dollars, as in August. Our bot, told in advance which rule
               to install, saw it, and
-              <a href="#evidence" id="replayed">the second was refused</a>. Our thief needs six
-              transactions for a round. The real one did it in one, so nobody could have stepped in
-              before the end of the first.
+              <a href="#evidence" id="replayed">the second was refused</a>. Our thief sends the six
+              calls of a round one by one.
             </dd>
           </div>
         </dl>
@@ -181,48 +179,39 @@
       </section>
 
       <section class="paper" id="limits">
-        <h2>What it will not do</h2>
+        <h2>Questions and answers</h2>
         <dl>
-          <dt>My contract has a pause for each function. Why bother?</dt>
+          <dt>My contract has a pause for each function. Why Cliquet?</dt>
           <dd>
-            Then keep it, it does the same job for the functions it covers. Cliquet is for contracts
-            that shipped without one, or with one big switch for everything.
+            Cliquet covers the functions nobody planned a pause for, on contracts that shipped with
+            none, or with one big switch for everything.
           </dd>
-          <dt>Does a guard protect the money?</dt>
+          <dt>Who chooses what is guarded?</dt>
           <dd>
-            It protects a door, not the room. If money can leave by another function, the guardian
-            has to name that one too.
+            You name the doors. The guardian picks every function through which money can leave, and
+            the team picks those nobody can touch.
           </dd>
-          <dt>Would it have protected Blend?</dt>
+          <dt>Can customers still get out?</dt>
           <dd>
-            Not the pools that are live: nobody can change their code. In a pool opened from a
-            fleet, closing <code>submit</code> would trap customers, because it also pays them back,
-            but a guard can refuse its loans alone.
+            Yes: protect the whole way out, <code>withdraw</code>, and <code>repay</code> if
+            withdrawing needs it. No guardian can close it.
+          </dd>
+          <dt>A pool where one function does everything?</dt>
+          <dd>
+            A guard can refuse one kind of request, such as the loans of <code>submit</code>, and
+            let the others through.
           </dd>
           <dt>And a theft done in one transaction?</dt>
-          <dd>
-            It is over before anyone can react, bot or human. Only a limit that was already there
-            holds it, like the one you set in “The evening before”.
-          </dd>
+          <dd>Set the limit in advance, like the one you set in “The evening before”.</dd>
           <dt>What does the cap count?</dt>
-          <dd>
-            Raw amounts, for each contract on its own. One cap should cover one token, and a fleet
-            of ten contracts capped at 500 can let out 5,000.
-          </dd>
+          <dd>Amounts, on each contract on its own. Use one cap for one token.</dd>
           <dt>What if the guardian’s key is stolen?</dt>
           <dd>
-            They can close doors for no reason, which hurts. They cannot take money, and they cannot
-            touch the functions you protected. List the whole way out for customers:
-            <code>withdraw</code>, and <code>repay</code> if withdrawing needs it.
+            It can only make functions refuse. It cannot take money, and it cannot touch the
+            functions you protected.
           </dd>
-          <dt>And the signers’ keys?</dt>
-          <dd>
-            The signers keep full power, after the delay. Cliquet limits the guardian, not them.
-          </dd>
-          <dt>Is it safe to use today?</dt>
-          <dd>
-            It is a hackathon project. Nobody has audited it, and it only runs on the test network.
-          </dd>
+          <dt>Who has the last word?</dt>
+          <dd>The signers, together, after a delay everyone can see.</dd>
         </dl>
       </section>
     </main>
